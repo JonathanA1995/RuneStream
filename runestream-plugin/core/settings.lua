@@ -1,0 +1,114 @@
+local M = {}
+
+local CHANNELS_KEY_PREFIX = "runestream.channels."
+local TOAST_ENABLED_KEY = "runestream.toastEnabled"
+local TOAST_SOUND_KEY = "runestream.toastSound"
+local BORDERLESS_CHAT_KEY = "runestream.borderlessChat"
+local DEFAULTS_SEEDED_KEY = "runestream.defaultsSeeded"
+
+local function channelsKey(platform)
+    return CHANNELS_KEY_PREFIX .. platform
+end
+
+function M.channels(platform)
+    local data = PersistentDB:GetStructuredData(channelsKey(platform))
+    if type(data) ~= "table" then
+        return {}
+    end
+    return data
+end
+
+function M.setChannels(platform, list)
+    PersistentDB:SetStructuredData(channelsKey(platform), list)
+end
+
+function M.findChannel(platform, channel)
+    for _, entry in ipairs(M.channels(platform)) do
+        if entry.channel == channel then
+            return entry
+        end
+    end
+    return nil
+end
+
+function M.addChannel(platform, channel, group)
+    local list = M.channels(platform)
+    for _, entry in ipairs(list) do
+        if entry.channel == channel then
+            return list
+        end
+    end
+    list[#list + 1] = { channel = channel, notify = true, chatOpen = false, group = group }
+    M.setChannels(platform, list)
+    return list
+end
+
+function M.seedDefaults()
+    if PersistentDB:GetBool(DEFAULTS_SEEDED_KEY) == true then
+        return
+    end
+    PersistentDB:SetBool(DEFAULTS_SEEDED_KEY, true)
+
+    M.addChannel("twitch", "runescape", "runescape")
+    M.addChannel("youtube", "@runescape", "runescape")
+end
+
+function M.removeChannel(platform, channel)
+    local list = M.channels(platform)
+    local kept = {}
+    for _, entry in ipairs(list) do
+        if entry.channel ~= channel then
+            kept[#kept + 1] = entry
+        end
+    end
+    M.setChannels(platform, kept)
+    return kept
+end
+
+function M.setNotify(platform, channel, notify)
+    local list = M.channels(platform)
+    for _, entry in ipairs(list) do
+        if entry.channel == channel then
+            entry.notify = notify
+        end
+    end
+    M.setChannels(platform, list)
+    return list
+end
+
+function M.setChatOpen(platform, channel, chatOpen)
+    local list = M.channels(platform)
+    for _, entry in ipairs(list) do
+        if entry.channel == channel then
+            entry.chatOpen = chatOpen
+        end
+    end
+    M.setChannels(platform, list)
+    return list
+end
+
+function M.toastEnabled()
+    return PersistentDB:GetBool(TOAST_ENABLED_KEY) ~= false
+end
+
+function M.setToastEnabled(value)
+    PersistentDB:SetBool(TOAST_ENABLED_KEY, value)
+end
+
+function M.toastSoundEnabled()
+    return PersistentDB:GetBool(TOAST_SOUND_KEY) ~= false
+end
+
+function M.setToastSoundEnabled(value)
+    PersistentDB:SetBool(TOAST_SOUND_KEY, value)
+end
+
+function M.borderlessChat()
+    return PersistentDB:GetBool(BORDERLESS_CHAT_KEY) == true
+end
+
+function M.setBorderlessChat(value)
+    PersistentDB:SetBool(BORDERLESS_CHAT_KEY, value)
+end
+
+return M

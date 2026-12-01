@@ -1,0 +1,14 @@
+{
+    "name": "RuneStream",
+    "version": "0.1.0",
+    "contactEmailAddress": "info@runestream.net",
+    "requiredDependencies": { "prettyui": "prettyui" },
+    "optionalDependencies": {},
+    "requiredPermissions": [],
+    "optionalPermissions": [ "httpAccess" ],
+    "urls": {
+        "relay": "http://localhost:8080"
+    },
+    "hasRibbonIcon": true,
+    "hasSettingsIcon": true
+}
