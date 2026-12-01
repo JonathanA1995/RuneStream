@@ -1,14 +1,14 @@
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use serde::Deserialize;
-use tokio_util::sync::CancellationToken;
 
-use crate::models::LiveStatus;
-use crate::state::{AppState, ChannelState, TwitchAppToken};
+use crate::models::{LiveStatus, Platform};
+use crate::state::{AppState, TwitchAppToken};
 
 const POLL_INTERVAL: Duration = Duration::from_secs(60);
-const IDLE_CHECK_INTERVAL: Duration = Duration::from_secs(5);
+const BATCH_SIZE: usize = 100;
 
 #[derive(Deserialize)]
 struct TokenResponse {
@@ -23,6 +23,7 @@ struct StreamsResponse {
 
 #[derive(Deserialize)]
 struct StreamData {
+    user_login: String,
     title: String,
     viewer_count: u64,
     started_at: chrono::DateTime<chrono::Utc>,
@@ -59,12 +60,15 @@ async fn get_app_token(state: &AppState) -> anyhow::Result<String> {
     Ok(token)
 }
 
-async fn fetch_live_status(state: &AppState, channel: &str) -> anyhow::Result<LiveStatus> {
+async fn fetch_live_statuses(state: &AppState, logins: &[String]) -> anyhow::Result<HashMap<String, LiveStatus>> {
     let token = get_app_token(state).await?;
+    let query: Vec<(&str, &str)> = logins.iter().map(|l| ("user_login", l.as_str())).collect();
+
     let resp: StreamsResponse = state
         .http
         .get("https://api.twitch.tv/helix/streams")
-        .query(&[("user_login", channel)])
+        .query(&query)
+        .query(&[("first", "100")])
         .header("Client-Id", &state.twitch_client_id)
         .header("Authorization", format!("Bearer {token}"))
         .send()
@@ -73,49 +77,47 @@ async fn fetch_live_status(state: &AppState, channel: &str) -> anyhow::Result<Li
         .json()
         .await?;
 
-    Ok(match resp.data.into_iter().next() {
-        Some(s) => LiveStatus {
-            is_live: true,
-            title: Some(s.title),
-            viewer_count: Some(s.viewer_count),
-            started_at: Some(s.started_at),
-        },
-        None => LiveStatus::default(),
-    })
+    Ok(resp
+        .data
+        .into_iter()
+        .map(|s| {
+            (
+                s.user_login.to_lowercase(),
+                LiveStatus {
+                    is_live: true,
+                    title: Some(s.title),
+                    viewer_count: Some(s.viewer_count),
+                    started_at: Some(s.started_at),
+                },
+            )
+        })
+        .collect())
 }
 
-pub async fn run_live_status_poller(
-    state: Arc<AppState>,
-    channel: String,
-    channel_state: Arc<ChannelState>,
-    cancel: CancellationToken,
-) {
+pub async fn run_batched_live_status_poller(state: Arc<AppState>) {
     loop {
-        if cancel.is_cancelled() {
-            return;
-        }
+        tokio::time::sleep(POLL_INTERVAL).await;
 
-        if !channel_state.wants_live() {
-            if sleep_or_cancel(IDLE_CHECK_INTERVAL, &cancel).await {
-                return;
+        let active: Vec<(String, Arc<crate::state::ChannelState>)> = state
+            .channels
+            .iter()
+            .filter(|entry| entry.key().0 == Platform::Twitch && entry.value().wants_live())
+            .map(|entry| (entry.key().1.clone(), entry.value().clone()))
+            .collect();
+
+        for chunk in active.chunks(BATCH_SIZE) {
+            let logins: Vec<String> = chunk.iter().map(|(login, _)| login.clone()).collect();
+            match fetch_live_statuses(&state, &logins).await {
+                Ok(live_map) => {
+                    for (login, channel_state) in chunk {
+                        let status = live_map.get(login).cloned().unwrap_or_default();
+                        *channel_state.live.write().await = status;
+                    }
+                }
+                Err(err) => {
+                    tracing::warn!(%err, count = chunk.len(), "twitch batched live-status poll failed");
+                }
             }
-            continue;
         }
-
-        match fetch_live_status(&state, &channel).await {
-            Ok(status) => *channel_state.live.write().await = status,
-            Err(err) => tracing::warn!(%channel, %err, "twitch live-status poll failed"),
-        }
-
-        if sleep_or_cancel(POLL_INTERVAL, &cancel).await {
-            return;
-        }
-    }
-}
-
-async fn sleep_or_cancel(dur: Duration, cancel: &CancellationToken) -> bool {
-    tokio::select! {
-        _ = tokio::time::sleep(dur) => false,
-        _ = cancel.cancelled() => true,
     }
 }
