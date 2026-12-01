@@ -1,0 +1,103 @@
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    font-family: "Segoe UI", Arial, sans-serif;
+    background: #0e0c09;
+    color: #d8cdb4;
+    font-size: 13px;
+}
+
+#app {
+    padding: 16px;
+    max-width: 720px;
+}
+
+#status {
+    color: #8c7a58;
+    text-align: center;
+    padding: 24px;
+}
+
+.hidden {
+    display: none;
+}
+
+.intro {
+    color: #a99878;
+    margin: 0 0 16px 0;
+}
+
+.row {
+    border: 1px solid #2a2219;
+    border-radius: 4px;
+    padding: 10px 12px;
+    margin-bottom: 8px;
+}
+
+.row-label {
+    font-weight: bold;
+    color: #e0a23a;
+    margin-bottom: 6px;
+}
+
+.row-toggles {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    margin-bottom: 6px;
+}
+
+.row-toggles label {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    cursor: pointer;
+}
+
+.row-template input[type="text"] {
+    width: 100%;
+    background: #1f1912;
+    border: 1px solid #3a2f20;
+    border-radius: 3px;
+    color: #d8cdb4;
+    padding: 4px 6px;
+    font-size: 13px;
+}
+
+.row.disabled .row-toggles,
+.row.disabled .row-template {
+    opacity: 0.45;
+}
+
+.actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 12px;
+}
+
+#saveButton {
+    background: #e0a23a;
+    color: #1f1912;
+    border: none;
+    border-radius: 3px;
+    padding: 8px 18px;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+#saveButton:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+#saveStatus {
+    color: #5fd35a;
+}
+
+#saveStatus.error {
+    color: #d9503a;
+}

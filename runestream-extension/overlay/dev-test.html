@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <title>RuneStream Overlay (dev test harness, not the real Extension)</title>
+    <link rel="stylesheet" href="overlay.css" />
+    <style>
+        body {
+            background: #202025 !important;
+            min-height: 100vh;
+        }
+    </style>
+</head>
+<body>
+    <div id="app">
+        <div id="tabBar">
+            <button class="tab" data-tab="equipment" title="Gear">
+                <img class="tab-icon" src="sprites/icon_inventory.png" alt="Gear" />
+            </button>
+            <button class="tab" data-tab="inventory" title="Inventory">
+                <img class="tab-icon" src="sprites/icon_inventory.png" alt="Inventory" />
+            </button>
+            <button class="tab" data-tab="skills" title="Skills">
+                <img class="tab-icon" src="sprites/icon_inventory.png" alt="Skills" />
+            </button>
+            <button class="tab" data-tab="quests" title="Quests">
+                <img class="tab-icon" src="sprites/icon_inventory.png" alt="Quests" />
+            </button>
+        </div>
+
+        <div id="flyout" class="hidden">
+            <div id="flyoutStatus" class="hidden"></div>
+            <div id="flyoutBody">
+                <div id="equipment" class="tab-panel item-grid hidden"></div>
+                <div id="inventory" class="tab-panel inventory-grid hidden"></div>
+                <div id="skills" class="tab-panel skill-grid hidden"></div>
+                <div id="questSummary" class="tab-panel hidden"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Dev-only secret, matches the relay's TWITCH_EXTENSION_SECRET.
+        var DEV_EXTENSION_SECRET = "EvcOVQBFfmVV5OaIRVTzXgF88v0ndlXyzsQWoXDjXo8=";
+        var CHANNEL_ID = "1615475195";
+
+        function base64urlFromBytes(bytes) {
+            var bin = "";
+            bytes.forEach(function (b) {
+                bin += String.fromCharCode(b);
+            });
+            return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+        }
+
+        function base64urlFromString(str) {
+            return base64urlFromBytes(new TextEncoder().encode(str));
+        }
+
+        function base64ToBytes(b64) {
+            var bin = atob(b64);
+            var bytes = new Uint8Array(bin.length);
+            for (var i = 0; i < bin.length; i++) {
+                bytes[i] = bin.charCodeAt(i);
+            }
+            return bytes;
+        }
+
+        async function signDevJwt(secretBase64, payload) {
+            var headerPart = base64urlFromString(JSON.stringify({ alg: "HS256", typ: "JWT" }));
+            var payloadPart = base64urlFromString(JSON.stringify(payload));
+            var signingInput = headerPart + "." + payloadPart;
+
+            var key = await crypto.subtle.importKey(
+                "raw",
+                base64ToBytes(secretBase64),
+                { name: "HMAC", hash: "SHA-256" },
+                false,
+                ["sign"]
+            );
+            var signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(signingInput));
+            return signingInput + "." + base64urlFromBytes(new Uint8Array(signature));
+        }
+
+        window.Twitch = {
+            ext: {
+                onAuthorized: function (callback) {
+                    signDevJwt(DEV_EXTENSION_SECRET, {
+                        channel_id: CHANNEL_ID,
+                        role: "viewer",
+                        exp: Math.floor(Date.now() / 1000) + 3600,
+                    }).then(function (token) {
+                        callback({ token: token, channelId: CHANNEL_ID });
+                    });
+                },
+            },
+        };
+    </script>
+    <script src="/shared/config.js"></script>
+    <script src="/shared/items.js"></script>
+    <script src="/shared/skills.js"></script>
+    <script src="overlay.js"></script>
+</body>
+</html>

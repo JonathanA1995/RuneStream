@@ -1,16 +1,178 @@
 local M = {}
 
 local settings = require("core/settings")
+local api = require("core/api")
 
 local STATE_ID = "runestream:settings"
+local TICKS_PER_SECOND = 50
 
 local view
 local parentComponent
 local mounting = false
+local tickCounter = 0
+
+local connecting = false
+local pairingCode
+local pairingUri
+local pairingError
+local pairingPollIntervalTicks = TICKS_PER_SECOND * 3
+local nextPollTick = 0
 
 local render
 local build
 local teardown
+local startConnect
+local pollPairing
+local disconnectTwitch
+
+startConnect = function()
+    connecting = true
+    pairingError = nil
+    pairingCode = nil
+    pairingUri = nil
+    api.pairStart(function(result, data)
+        if not result.ok or data == nil then
+            connecting = false
+            pairingError = "Could not reach the relay."
+            render()
+            return
+        end
+        pairingCode = data.code
+        pairingUri = data.verification_uri
+        pairingPollIntervalTicks = math.max(50, (data.poll_interval or 3) * TICKS_PER_SECOND)
+        nextPollTick = tickCounter + pairingPollIntervalTicks
+        render()
+    end)
+    render()
+end
+
+pollPairing = function()
+    if pairingCode == nil then
+        return
+    end
+    local code = pairingCode
+    api.pairStatus(code, function(result, data)
+        if pairingCode ~= code then
+            return
+        end
+        if not result.ok or data == nil then
+            return
+        end
+        if data.status == "completed" then
+            settings.setTwitchConnection(data.broadcasterLogin, data.pluginToken)
+            connecting = false
+            pairingCode = nil
+            pairingUri = nil
+            render()
+        elseif data.status == "expired" or data.status == "error" then
+            connecting = false
+            pairingCode = nil
+            pairingUri = nil
+            pairingError = data.error or "The connection attempt expired. Try again."
+            render()
+        end
+    end)
+end
+
+disconnectTwitch = function()
+    local token = settings.twitchPluginToken()
+    settings.clearTwitchConnection()
+    render()
+    if token ~= nil then
+        api.pairDisconnect(token, function() end)
+    end
+end
+
+local function buildTwitchConnection(host)
+    host:AddTitle({
+        text = "Twitch Connection",
+        font = id.Font.CINZEL_13PT_BOLD,
+        height = 20,
+        maxLines = 1,
+        x = 0,
+        width = 0,
+        widthAnchor = 1,
+    })
+
+    local login = settings.twitchConnectedLogin()
+    if login ~= nil then
+        host:AddText({
+            text = "Connected as " .. login,
+            colour = 0x5FD35AFF,
+            height = 18,
+            maxLines = 1,
+            x = 0,
+            width = 0,
+            widthAnchor = 1,
+        })
+        host:AddSimpleButton("Disconnect", function()
+            disconnectTwitch()
+        end, {
+            marginTop = 4,
+            x = 0,
+            width = 100,
+            height = 24,
+        })
+        return
+    end
+
+    if pairingCode ~= nil then
+        host:AddText({
+            text = "Open this page and approve access: " .. tostring(pairingUri),
+            height = 48,
+            maxLines = 3,
+            x = 0,
+            width = 0,
+            widthAnchor = 1,
+        })
+        return
+    end
+
+    if connecting then
+        host:AddText({
+            text = "Connecting...",
+            height = 18,
+            maxLines = 1,
+            x = 0,
+            width = 0,
+            widthAnchor = 1,
+        })
+        return
+    end
+
+    if pairingError ~= nil then
+        host:AddText({
+            text = pairingError,
+            colour = 0xD9503AFF,
+            height = 18,
+            maxLines = 2,
+            x = 0,
+            width = 0,
+            widthAnchor = 1,
+        })
+    end
+
+    host:AddSimpleButton("Connect to Twitch", function()
+        startConnect()
+    end, {
+        marginTop = 4,
+        x = 0,
+        width = 140,
+        height = 24,
+    })
+
+    if settings.twitchConnectedLogin() ~= nil then
+        host:AddText({
+            text = "Configure follow/sub/raid notifications from your Twitch Creator Dashboard, under this Extension's settings.",
+            height = 32,
+            maxLines = 2,
+            marginTop = 6,
+            x = 0,
+            width = 0,
+            widthAnchor = 1,
+        })
+    end
+end
 
 build = function(parent)
     local host = prettyui.SimpleView.new(parent, {
@@ -67,6 +229,8 @@ build = function(parent)
         end,
     })
 
+    buildTwitchConnection(host)
+
     host:SetScrollable(true)
     view = host
 end
@@ -107,6 +271,13 @@ function M.tick()
     if mounting then
         mounting = false
         render()
+    end
+
+    tickCounter = tickCounter + 1
+
+    if pairingCode ~= nil and tickCounter >= nextPollTick then
+        nextPollTick = tickCounter + pairingPollIntervalTicks
+        pollPairing()
     end
 end
 

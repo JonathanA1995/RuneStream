@@ -1,9 +1,11 @@
 local panel = require("modules/panel")
 local settingsPanel = require("modules/settings_panel")
+local loadout = require("modules/loadout")
+local notifications = require("modules/notifications")
 
 local LOGIC_ID = "runestream:logic"
 
-local MODULES = { panel, settingsPanel }
+local MODULES = { panel, settingsPanel, loadout, notifications }
 
 local function guard(fn)
     if fn ~= nil then

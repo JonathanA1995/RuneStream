@@ -1,0 +1,100 @@
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    font-family: "Segoe UI", Arial, sans-serif;
+    background: rgba(14, 12, 9, 0.95);
+    color: #d8cdb4;
+    font-size: 16px;
+}
+
+#app {
+    padding: 14px;
+}
+
+#status {
+    color: #8c7a58;
+    text-align: center;
+    padding: 20px;
+}
+
+.hidden {
+    display: none;
+}
+
+.header {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    border-bottom: 1px solid #3a2f20;
+    padding-bottom: 10px;
+    margin-bottom: 14px;
+}
+
+.header #displayName {
+    font-weight: bold;
+    color: #e0a23a;
+    font-size: 20px;
+}
+
+.header #weight {
+    color: #8c7a58;
+    font-size: 15px;
+}
+
+.section {
+    margin-bottom: 18px;
+}
+
+.section h2 {
+    font-size: 13px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: #a99878;
+    margin: 0 0 8px 0;
+}
+
+.item-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.item-pill {
+    background: #1f1912;
+    border: 1px solid #2a2219;
+    border-radius: 5px;
+    padding: 8px 10px;
+    white-space: nowrap;
+    font-size: 15px;
+}
+
+.item-pill .count {
+    color: #8c7a58;
+    margin-left: 6px;
+}
+
+.skill-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 8px;
+}
+
+.skill-row {
+    display: flex;
+    justify-content: space-between;
+    padding: 6px 0;
+    border-bottom: 1px solid #221c14;
+}
+
+.skill-row .level {
+    color: #5fd35a;
+    font-weight: bold;
+}
+
+#questSummary {
+    color: #c9bc9c;
+    font-size: 15px;
+}

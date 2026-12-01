@@ -2,10 +2,11 @@
 
 See Twitch/YouTube live status and chat from inside RS3.
 
-This repo has two parts:
+This repo has three parts:
 
 - [`runestream-plugin`](runestream-plugin/) — the RS3 Lua plugin.
 - [`runestream-relay`](runestream-relay/) — the Rust relay server it talks to.
+- [`runestream-extension`](runestream-extension/) — the Twitch Extension panel viewers see on the stream.
 
 See each folder's own README for details.
 

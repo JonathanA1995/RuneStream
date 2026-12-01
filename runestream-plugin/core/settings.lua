@@ -5,6 +5,8 @@ local TOAST_ENABLED_KEY = "runestream.toastEnabled"
 local TOAST_SOUND_KEY = "runestream.toastSound"
 local BORDERLESS_CHAT_KEY = "runestream.borderlessChat"
 local DEFAULTS_SEEDED_KEY = "runestream.defaultsSeeded"
+local TWITCH_PLUGIN_TOKEN_KEY = "runestream.twitchPluginToken"
+local TWITCH_CONNECTED_LOGIN_KEY = "runestream.twitchConnectedLogin"
 
 local function channelsKey(platform)
     return CHANNELS_KEY_PREFIX .. platform
@@ -109,6 +111,32 @@ end
 
 function M.setBorderlessChat(value)
     PersistentDB:SetBool(BORDERLESS_CHAT_KEY, value)
+end
+
+local function readString(key)
+    local value = PersistentDB:GetString(key)
+    if value == nil or value == "" then
+        return nil
+    end
+    return value
+end
+
+function M.twitchPluginToken()
+    return readString(TWITCH_PLUGIN_TOKEN_KEY)
+end
+
+function M.twitchConnectedLogin()
+    return readString(TWITCH_CONNECTED_LOGIN_KEY)
+end
+
+function M.setTwitchConnection(login, token)
+    PersistentDB:SetString(TWITCH_CONNECTED_LOGIN_KEY, login or "")
+    PersistentDB:SetString(TWITCH_PLUGIN_TOKEN_KEY, token or "")
+end
+
+function M.clearTwitchConnection()
+    PersistentDB:SetString(TWITCH_CONNECTED_LOGIN_KEY, "")
+    PersistentDB:SetString(TWITCH_PLUGIN_TOKEN_KEY, "")
 end
 
 return M

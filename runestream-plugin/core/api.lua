@@ -50,7 +50,7 @@ local function describe(request)
     return { ok = true, status = request.responseCode, message = "ok" }
 end
 
-local function call(path, method, bodyTable, done)
+local function call(path, method, bodyTable, done, headers)
     local ok, request = pcall(function()
         return HTTPRequest.new(Plugin.urls.relay, path)
     end)
@@ -63,6 +63,12 @@ local function call(path, method, bodyTable, done)
     local function finish()
         local result = describe(request)
         done(result, decode(request.data))
+    end
+
+    if headers ~= nil then
+        for _, header in ipairs(headers) do
+            request:AddHeader(header[1], header[2])
+        end
     end
 
     if method == "POST" then
@@ -90,6 +96,49 @@ function M.chat(platform, channel, since, done)
     return call(path, "GET", nil, function(result, data)
         done(result, result.ok and data or { messages = {}, next_cursor = since or 0 })
     end)
+end
+
+function M.pairStart(done)
+    return call("/pair/start", "POST", {}, done)
+end
+
+function M.pairStatus(code, done)
+    local path = "/pair/status?" .. query({ { "code", code } })
+    return call(path, "GET", nil, done)
+end
+
+function M.pairDisconnect(pluginToken, done)
+    return call("/pair/disconnect", "POST", {}, done, {
+        { "Authorization", "Bearer " .. pluginToken },
+    })
+end
+
+function M.pushLoadout(pluginToken, snapshot, done)
+    return call("/loadout/push", "POST", snapshot, done, {
+        { "Authorization", "Bearer " .. pluginToken },
+    })
+end
+
+-- since=nil omits the query param (start from now); since=0 means everything.
+function M.pollEvents(channel, since, done)
+    local params = { { "channel", channel } }
+    if since ~= nil then
+        params[#params + 1] = { "since", tostring(since) }
+    end
+    local path = "/events/poll?" .. query(params)
+    return call(path, "GET", nil, done)
+end
+
+function M.sendTwitchChat(pluginToken, text, done)
+    return call("/events/send-chat", "POST", { text = text }, done, {
+        { "Authorization", "Bearer " .. pluginToken },
+    })
+end
+
+function M.fetchSettings(pluginToken, done)
+    return call("/settings", "GET", nil, done, {
+        { "Authorization", "Bearer " .. pluginToken },
+    })
 end
 
 return M

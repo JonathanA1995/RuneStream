@@ -7,7 +7,9 @@ use dashmap::DashMap;
 use tokio::sync::{Mutex, RwLock};
 use tokio_util::sync::CancellationToken;
 
-use crate::models::{ChannelKey, ChatMessage, LiveStatus};
+use crate::models::{ChannelKey, ChatMessage, LiveStatus, LoadoutSnapshot, TwitchEvent, TwitchEventKind};
+use crate::persist::TokenStore;
+use crate::twitch::oauth::PairingHandle;
 
 const CHAT_BUFFER_CAPACITY: usize = 500;
 
@@ -50,6 +52,51 @@ impl ChatBuffer {
             .collect();
         let next_cursor = self.next_id.load(Ordering::Relaxed).saturating_sub(1);
         (messages, next_cursor)
+    }
+}
+
+const EVENT_BUFFER_CAPACITY: usize = 200;
+
+pub struct EventBuffer {
+    next_id: AtomicU64,
+    events: VecDeque<TwitchEvent>,
+}
+
+impl EventBuffer {
+    pub fn new() -> Self {
+        Self {
+            next_id: AtomicU64::new(1),
+            events: VecDeque::with_capacity(EVENT_BUFFER_CAPACITY),
+        }
+    }
+
+    pub fn push(&mut self, kind: TwitchEventKind, viewer_name: Option<String>, fields: serde_json::Value) {
+        let id = self.next_id.fetch_add(1, Ordering::Relaxed);
+        if self.events.len() >= EVENT_BUFFER_CAPACITY {
+            self.events.pop_front();
+        }
+        self.events.push_back(TwitchEvent {
+            id,
+            kind,
+            timestamp: chrono::Utc::now(),
+            viewer_name,
+            fields,
+        });
+    }
+
+    pub fn since(&self, cursor: u64) -> (Vec<TwitchEvent>, u64) {
+        let events: Vec<TwitchEvent> = self
+            .events
+            .iter()
+            .filter(|e| e.id > cursor)
+            .cloned()
+            .collect();
+        let next_cursor = self.next_id.load(Ordering::Relaxed).saturating_sub(1);
+        (events, next_cursor)
+    }
+
+    pub fn latest_cursor(&self) -> u64 {
+        self.next_id.load(Ordering::Relaxed).saturating_sub(1)
     }
 }
 
@@ -115,18 +162,44 @@ pub struct AppState {
     pub twitch_client_id: String,
     pub twitch_client_secret: String,
     pub youtube_api_key: String,
+    pub twitch_extension_secret: String,
     pub twitch_app_token: Mutex<Option<TwitchAppToken>>,
+    pub token_store: Arc<TokenStore>,
+    pub pairings: DashMap<String, PairingHandle>,
+    // loadouts is keyed by broadcaster_id, event_buffers by broadcaster_login.
+    pub loadouts: DashMap<String, LoadoutSnapshot>,
+    pub event_buffers: DashMap<String, Arc<Mutex<EventBuffer>>>,
+    pub eventsub_cancellations: DashMap<String, CancellationToken>,
+    pub item_names: DashMap<u32, Option<String>>,
 }
 
 impl AppState {
-    pub fn new() -> Arc<Self> {
-        Arc::new(Self {
+    pub fn new() -> anyhow::Result<Arc<Self>> {
+        let token_store_path = std::env::var("TOKEN_STORE_PATH")
+            .unwrap_or_else(|_| "./data/streamers.json".to_string());
+        let token_store = Arc::new(TokenStore::load(token_store_path.into())?);
+
+        Ok(Arc::new(Self {
             channels: DashMap::new(),
             http: reqwest::Client::new(),
             twitch_client_id: std::env::var("TWITCH_CLIENT_ID").unwrap_or_default(),
             twitch_client_secret: std::env::var("TWITCH_CLIENT_SECRET").unwrap_or_default(),
             youtube_api_key: std::env::var("YOUTUBE_API_KEY").unwrap_or_default(),
+            twitch_extension_secret: std::env::var("TWITCH_EXTENSION_SECRET").unwrap_or_default(),
             twitch_app_token: Mutex::new(None),
-        })
+            token_store,
+            pairings: DashMap::new(),
+            event_buffers: DashMap::new(),
+            eventsub_cancellations: DashMap::new(),
+            loadouts: DashMap::new(),
+            item_names: DashMap::new(),
+        }))
+    }
+
+    pub fn get_or_create_event_buffer(&self, login: &str) -> Arc<Mutex<EventBuffer>> {
+        self.event_buffers
+            .entry(login.to_lowercase())
+            .or_insert_with(|| Arc::new(Mutex::new(EventBuffer::new())))
+            .clone()
     }
 }
