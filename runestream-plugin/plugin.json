@@ -2,7 +2,7 @@
     "name": "RuneStream",
     "version": "0.1.0",
     "contactEmailAddress": "info@runestream.net",
-    "requiredDependencies": { "prettyui": "prettyui" },
+    "requiredDependencies": { "prettyui": 6398181 },
     "optionalDependencies": {},
     "requiredPermissions": [],
     "optionalPermissions": [ "httpAccess" ],

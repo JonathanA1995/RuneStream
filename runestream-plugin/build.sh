@@ -56,6 +56,8 @@ if [ -d resources ]; then
     cp -r resources "$BUILD_DIR/resources"
 fi
 
+node scripts/generate-twitch-asset-index.js "$BUILD_DIR/modules/twitch_asset_index.lua"
+
 sed -i -E "s#\"relay\": *\"[^\"]*\"#\"relay\": \"$relay_url\"#" "$BUILD_DIR/plugin.json"
 
 extract_requires() {

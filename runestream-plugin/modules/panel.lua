@@ -3,6 +3,7 @@ local M = {}
 local settings = require("core/settings")
 local api = require("core/api")
 local request = require("core/request")
+local twitchAssetIndex = require("modules/twitch_asset_index")
 
 local LAYER_ID = "runestream:panel:layer"
 
@@ -11,7 +12,7 @@ local PLATFORM_LABEL = { twitch = "Twitch", youtube = "YouTube" }
 
 local TICKS_PER_SECOND = 50
 local LIVE_CHECK_INTERVAL_TICKS = TICKS_PER_SECOND * 5
-local CHAT_POLL_INTERVAL_TICKS = TICKS_PER_SECOND * 1
+local CHAT_POLL_INTERVAL_TICKS = math.floor(TICKS_PER_SECOND / 4)
 local CHAT_HISTORY_LIMIT = 500
 
 local PANEL_WIDTH = 320
@@ -84,6 +85,25 @@ local function resource(name)
     return resources[name] or resources[name .. ".png"]
 end
 
+local function resourcePath(path)
+    local current = Plugin.resources
+    if current == nil then
+        return nil
+    end
+
+    local ok, result = pcall(function()
+        for part in path:gmatch("[^/]+") do
+            local name = part:gsub("%.png$", "")
+            current = current[name] or current[part] or current[name .. ".png"]
+            if current == nil then
+                return nil
+            end
+        end
+        return current
+    end)
+    return ok and result or nil
+end
+
 local function formatViewers(n)
     if n == nil then
         return nil
@@ -109,14 +129,6 @@ local function hexColourToRgba(hex)
     return tonumber(digits, 16) * 0x100 + 0xFF
 end
 
-local function measureBodyTextWidth(text)
-    local width = #text * 7
-    pcall(function()
-        width = config.Font.MUSEO_SANS_15PT_REGULAR:GetStringWidth(text, false)
-    end)
-    return width
-end
-
 local filter = "All"
 local selected
 local hideOffline = false
@@ -125,10 +137,12 @@ local draftText = ""
 local openChatKey
 
 local liveStatus = {}
+local addedLiveCheckSlots = {}
 local chatMessages = {}
 local chatCursor = {}
 local chatBusy = {}
 local chatRowComponents = {}
+local chatEmoteAnimations = {}
 local chatWindow
 
 local streamersComponents = {}
@@ -193,15 +207,61 @@ local function filteredAndSorted()
     return items
 end
 
+local function checkAddedChannel(platform, channel)
+    local channelKey = key(platform, channel)
+    local previousSlot = addedLiveCheckSlots[channelKey]
+    if previousSlot ~= nil then
+        previousSlot.cancel()
+    end
+
+    local slot = request.slot()
+    addedLiveCheckSlots[channelKey] = slot
+    slot.hold(api.check({ { platform = platform, channel = channel } }, function(result, list)
+        if addedLiveCheckSlots[channelKey] ~= slot then
+            return
+        end
+        slot.release()
+        addedLiveCheckSlots[channelKey] = nil
+        if not result.ok then
+            pcall(function()
+                PersistentDB:SetString("debug.addedChannelCheck", tostring(result.message))
+            end)
+            buildStreamers()
+            return
+        end
+
+        for _, entry in ipairs(list) do
+            local statusKey = key(entry.platform, entry.channel)
+            local isLive = entry.is_live == true
+            local previous = liveStatus[statusKey]
+            local wentLive = (previous == nil or previous.isLive ~= true) and isLive
+            liveStatus[statusKey] = {
+                isLive = isLive,
+                title = entry.title,
+                viewerCount = entry.viewer_count,
+            }
+            if wentLive then
+                fireLiveToast(entry.platform, entry.channel)
+            end
+        end
+        buildStreamers()
+    end))
+end
+
 addChannel = function(platform)
     local text = draftText:gsub("^%s*(.-)%s*$", "%1")
     if text == "" then
         return
     end
+    local isNewChannel = settings.findChannel(platform, text) == nil
     settings.addChannel(platform, text)
     draftText = ""
     adding = false
-    pollLiveStatus()
+    if isNewChannel then
+        checkAddedChannel(platform, text)
+    else
+        pollLiveStatus()
+    end
     buildStreamers()
 end
 
@@ -237,16 +297,148 @@ local function clearChatRows()
         end)
     end
     chatRowComponents = {}
+    chatEmoteAnimations = {}
 end
 
-local function chatContentWidth()
-    local width = 280
-    pcall(function()
-        if chatWindow ~= nil and chatWindow.contentWidth ~= nil and chatWindow.contentWidth > 0 then
-            width = chatWindow.contentWidth
+local function badgeResource(channel, badge)
+    local setID = type(badge) == "table" and (badge.set_id or badge.setId)
+    local badgeID = type(badge) == "table" and badge.id
+    if type(setID) ~= "string" or type(badgeID) ~= "string" then
+        return nil
+    end
+
+    local setName = setID:lower():gsub("[^a-z0-9_]+", "_"):gsub("^_+", ""):gsub("_+$", "")
+    local localBadge = resourcePath("twitch/channels/" .. channel .. "/badges/" .. setName .. "/" .. badgeID .. ".png")
+    return localBadge or resourcePath("twitch/global/badges/" .. setName .. "/" .. badgeID .. ".png")
+end
+
+local function utf8CharacterWidth(firstByte)
+    if firstByte >= 0xF0 and firstByte <= 0xF4 then
+        return 4
+    elseif firstByte >= 0xE0 and firstByte <= 0xEF then
+        return 3
+    elseif firstByte >= 0xC2 and firstByte <= 0xDF then
+        return 2
+    end
+    return 1
+end
+
+local function utf8ByteOffset(text, character)
+    local byte = 1
+    local current = 1
+    while byte <= #text and current < character do
+        byte = byte + utf8CharacterWidth(text:byte(byte))
+        current = current + 1
+    end
+    return byte
+end
+
+local function utf8CharacterCount(text)
+    local count = 0
+    local byte = 1
+    while byte <= #text do
+        byte = byte + utf8CharacterWidth(text:byte(byte))
+        count = count + 1
+    end
+    return count
+end
+
+local function utf8Slice(text, firstCharacter, lastCharacter)
+    if firstCharacter > lastCharacter then
+        return ""
+    end
+
+    local firstByte = utf8ByteOffset(text, firstCharacter)
+    local nextByte = utf8ByteOffset(text, lastCharacter + 1)
+    return text:sub(firstByte, nextByte - 1)
+end
+
+local function addChatText(text, colour, inline)
+    if text == "" then
+        return
+    end
+    chatRowComponents[#chatRowComponents + 1] = chatWindow:AddText({
+        text = text,
+        inline = inline == true,
+        colour = colour,
+    })
+end
+
+local function addChatSprite(image, options)
+    local size = options.size or 20
+    local spacer = chatWindow:AddText({
+        text = "",
+        inline = options.inline == true,
+        width = size,
+        height = size,
+        columnGap = options.columnGap,
+    })
+    local ok, sprite = pcall(function()
+        if type(prettyui.NewComponent) == "function" then
+            return prettyui.NewComponent(ui.Sprite, chatWindow.content)
         end
+        return ui.Sprite.new(chatWindow.content)
     end)
-    return width
+    if not ok or sprite == nil then
+        pcall(function()
+            spacer:Destroy()
+        end)
+        return false
+    end
+
+    sprite:SetPos(spacer.x, spacer.y + math.floor((24 - size) / 2))
+    sprite:SetSize(size, size)
+    sprite.sprite = image
+    sprite.clickthrough = true
+    chatRowComponents[#chatRowComponents + 1] = spacer
+    chatRowComponents[#chatRowComponents + 1] = sprite
+    return sprite
+end
+
+local function addChatEmotes(message, channel)
+    local text = message.text or ""
+    local count = utf8CharacterCount(text)
+    local cursor = 1
+    for _, emote in ipairs(message.emotes or {}) do
+        local first = (tonumber(emote.start) or -1) + 1
+        local last = (tonumber(emote["end"]) or -1) + 1
+        if first >= cursor and last >= first and last <= count then
+            addChatText(utf8Slice(text, cursor, first - 1), nil, true)
+            local emoteAssets = twitchAssetIndex.channels[channel]
+                and twitchAssetIndex.channels[channel][emote.id]
+                or twitchAssetIndex.global[emote.id]
+            local frames = {}
+            for _, frame in ipairs((emoteAssets and emoteAssets.frames) or {}) do
+                local image = resourcePath(frame.path)
+                if image ~= nil then
+                    frames[#frames + 1] = {
+                        image = image,
+                        durationMs = math.max(20, tonumber(frame.durationMs) or 100),
+                    }
+                end
+            end
+
+            if #frames > 0 then
+                local sprite = addChatSprite(frames[1].image, {
+                    size = 20,
+                    inline = true,
+                    columnGap = 2,
+                })
+                if sprite == false then
+                    addChatText(utf8Slice(text, first, last), nil, true)
+                elseif #frames > 1 then
+                    chatEmoteAnimations[#chatEmoteAnimations + 1] = {
+                        sprite = sprite,
+                        frames = frames,
+                        frameIndex = 1,
+                        elapsedMs = 0,
+                    }
+                end
+            end
+            cursor = last + 1
+        end
+    end
+    addChatText(utf8Slice(text, cursor, count), nil, true)
 end
 
 local SCROLL_BOTTOM_THRESHOLD = 24
@@ -269,6 +461,7 @@ local function renderChatMessages()
     clearChatRows()
 
     local messages = chatMessages[openChatKey] or {}
+    local platform, channel = splitKey(openChatKey)
     if #messages == 0 then
         chatRowComponents[1] = chatWindow:AddText({
             text = "(no messages yet)",
@@ -281,23 +474,27 @@ local function renderChatMessages()
     end
 
     for _, m in ipairs(messages) do
-        local authorText = m.author .. ": "
-        local authorWidth = measureBodyTextWidth(authorText)
-        local authorRow = chatWindow:AddText({
-            text = authorText,
-            colour = hexColourToRgba(m.colour),
-            width = authorWidth,
-            x = 4,
-        })
-        chatRowComponents[#chatRowComponents + 1] = authorRow
+        local rowStarted = false
+        if platform == "twitch" then
+            for _, badge in ipairs(m.badges or {}) do
+                local image = badgeResource(channel, badge)
+                if image ~= nil then
+                    local sprite = addChatSprite(image, {
+                        size = 16,
+                        inline = rowStarted,
+                        columnGap = 2,
+                    })
+                    rowStarted = sprite ~= false
+                end
+            end
+        end
 
-        local messageWidth = math.max(40, chatContentWidth() - 4 - authorWidth - 8 - 4)
-        local textRow = chatWindow:AddText({
-            text = m.text,
-            inline = true,
-            width = messageWidth,
-        })
-        chatRowComponents[#chatRowComponents + 1] = textRow
+        addChatText((m.author or "") .. ": ", hexColourToRgba(m.colour), rowStarted)
+        if platform == "twitch" then
+            addChatEmotes(m, channel)
+        else
+            addChatText(m.text or "", nil, true)
+        end
     end
 
     pcall(function()
@@ -313,6 +510,7 @@ closeChatWindow = function()
         chatWindow = nil
     end
     chatRowComponents = {}
+    chatEmoteAnimations = {}
     if openChatKey ~= nil then
         local platform, channel = splitKey(openChatKey)
         settings.setChatOpen(platform, channel, false)
@@ -344,6 +542,7 @@ local function openChatWindow(item)
         onClose = function()
             chatWindow = nil
             chatRowComponents = {}
+            chatEmoteAnimations = {}
             if openChatKey == item.key then
                 settings.setChatOpen(item.platform, item.channel, false)
                 resetChatHistory(item.key)
@@ -361,6 +560,25 @@ local function openChatWindow(item)
     end)
 
     renderChatMessages()
+    pollChat()
+end
+
+local function tickChatEmotes()
+    if chatWindow == nil then
+        return
+    end
+
+    for _, animation in ipairs(chatEmoteAnimations) do
+        animation.elapsedMs = animation.elapsedMs + (1000 / TICKS_PER_SECOND)
+        local frame = animation.frames[animation.frameIndex]
+        if frame and animation.elapsedMs >= frame.durationMs then
+            animation.elapsedMs = animation.elapsedMs - frame.durationMs
+            animation.frameIndex = animation.frameIndex % #animation.frames + 1
+            pcall(function()
+                animation.sprite.sprite = animation.frames[animation.frameIndex].image
+            end)
+        end
+    end
 end
 
 toggleChat = function(item)
@@ -380,14 +598,35 @@ fireLiveToast = function(platform, channel)
     local soundEnabled = settings.toastSoundEnabled()
     local soundSetting = settings.toastSoundID()
     local soundID = soundSetting ~= "default" and tonumber(soundSetting) or nil
+    local avatar
+    if platform == "twitch" then
+        avatar = resourcePath("twitch/channels/" .. channel:lower() .. "/avatar.png")
+    end
+
+    local popupOptions = {
+        title = "RuneStream",
+        text = PLATFORM_LABEL[platform] .. ": " .. channel .. " is now live!",
+        sound = soundEnabled,
+        soundID = soundEnabled and soundID or nil,
+    }
+
+    local ok, popup = pcall(function()
+        return prettyui.AchievementPopup.show(popupOptions)
+    end)
+    if not ok or popup == nil or avatar == nil then
+        return
+    end
 
     pcall(function()
-        prettyui.AchievementPopup.show({
-            title = "RuneStream",
-            text = PLATFORM_LABEL[platform] .. ": " .. channel .. " is now live!",
-            sound = soundEnabled,
-            soundID = soundEnabled and soundID or nil,
-        })
+        local avatarSprite = prettyui.NewComponent(ui.Sprite, popup.root)
+        avatarSprite:SetPos(12, 34)
+        avatarSprite:SetSize(32, 32)
+        avatarSprite.sprite = avatar
+        avatarSprite.clickthrough = true
+
+        popup.text:SetPos(52, 24)
+        popup.text:SetSize(-62, -28, 1.0, 1.0)
+        table.insert(popup.fadeVisuals, { component = avatarSprite, alpha = 1 })
     end)
 end
 
@@ -895,6 +1134,7 @@ local function buildFooter(page)
         width = 28,
         iconSize = 20,
     }))
+
 end
 
 local function safeSection(page, label, y, fn)
@@ -1120,6 +1360,8 @@ function M.init()
 end
 
 function M.tick()
+    tickChatEmotes()
+
     if mounting then
         mounting = false
         render()
@@ -1138,6 +1380,10 @@ end
 
 function M.shutdown()
     liveCheckSlot.cancel()
+    for _, slot in pairs(addedLiveCheckSlots) do
+        slot.cancel()
+    end
+    addedLiveCheckSlots = {}
     closeChatWindow()
     teardown()
     parentComponent = nil
