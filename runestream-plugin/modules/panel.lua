@@ -376,11 +376,17 @@ fireLiveToast = function(platform, channel)
     if not settings.toastEnabled() then
         return
     end
+
+    local soundEnabled = settings.toastSoundEnabled()
+    local soundSetting = settings.toastSoundID()
+    local soundID = soundSetting ~= "default" and tonumber(soundSetting) or nil
+
     pcall(function()
         prettyui.AchievementPopup.show({
             title = "RuneStream",
             text = PLATFORM_LABEL[platform] .. ": " .. channel .. " is now live!",
-            sound = settings.toastSoundEnabled(),
+            sound = soundEnabled,
+            soundID = soundEnabled and soundID or nil,
         })
     end)
 end
