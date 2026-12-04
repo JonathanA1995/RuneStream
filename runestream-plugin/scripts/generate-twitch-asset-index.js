@@ -20,6 +20,21 @@ function assetFrames(emote) {
   return emote.file ? [{ file: emote.file, durationMs: 100 }] : [];
 }
 
+async function pngDimensions(resourcePath) {
+  let file;
+  try {
+    file = await fs.open(path.join(RESOURCE_ROOT, resourcePath.replace(/^twitch\//, "")), "r");
+    const header = Buffer.alloc(24);
+    const { bytesRead } = await file.read(header, 0, header.length, 0);
+    if (bytesRead < header.length || header.toString("ascii", 1, 4) !== "PNG") return null;
+    return { width: header.readUInt32BE(16), height: header.readUInt32BE(20) };
+  } catch {
+    return null;
+  } finally {
+    await file?.close();
+  }
+}
+
 async function readManifest(file) {
   try {
     return JSON.parse(await fs.readFile(file, "utf8"));
@@ -29,21 +44,24 @@ async function readManifest(file) {
   }
 }
 
-function renderEmotes(emotes, prefix) {
-  const rows = [];
-  for (const emote of emotes || []) {
+async function renderEmotes(emotes, prefix) {
+  const rows = await Promise.all((emotes || []).map(async (emote) => {
     const frames = assetFrames(emote)
       .filter((frame) => frame.file)
-      .map((frame) => {
+      .map(async (frame) => {
         const resourcePath = (prefix + "/" + frame.file).replaceAll("\\", "/");
-        return "            { path = " + luaString(resourcePath) + ", durationMs = "
+        const dimensions = await pngDimensions(resourcePath);
+        return "            { path = " + luaString(resourcePath)
+          + ", width = " + (dimensions?.width || 30)
+          + ", height = " + (dimensions?.height || 30)
+          + ", durationMs = "
           + (Number(frame.durationMs) || 100) + " },";
       });
-    if (frames.length === 0 || !emote.id) continue;
-    rows.push("        [" + luaString(String(emote.id)) + "] = { frames = {\n"
-      + frames.join("\n") + "\n        } },");
-  }
-  return rows.join("\n");
+    if (frames.length === 0 || !emote.id) return "";
+    return "        [" + luaString(String(emote.id)) + "] = { frames = {\n"
+      + (await Promise.all(frames)).join("\n") + "\n        } },";
+  }));
+  return rows.filter(Boolean).join("\n");
 }
 
 async function main() {
@@ -62,13 +80,14 @@ async function main() {
     const manifest = await readManifest(path.join(channelRoot, directory, "emotes.json"));
     if (!manifest) continue;
     const channel = String(manifest.channel || directory).toLowerCase();
-    channels.push(`    [${luaString(channel)}] = {\n${renderEmotes(manifest.emotes, `twitch/channels/${directory}`).split("\n").filter(Boolean).join("\n")}\n    },`);
+    const emotes = await renderEmotes(manifest.emotes, `twitch/channels/${directory}`);
+    channels.push(`    [${luaString(channel)}] = {\n${emotes.split("\n").filter(Boolean).join("\n")}\n    },`);
   }
 
   const output = [
     "return {",
     "    global = {",
-    renderEmotes(globalManifest && globalManifest.emotes, "twitch/global"),
+    await renderEmotes(globalManifest && globalManifest.emotes, "twitch/global"),
     "    },",
     "    channels = {",
     channels.join("\n"),

@@ -1,6 +1,7 @@
 local M = {}
 
 local settings = require("core/settings")
+local panel = require("modules/panel")
 
 local STATE_ID = "runestream:settings"
 
@@ -132,14 +133,27 @@ build = function(parent)
         end
     end, { inline = true, width = 120, height = 30, marginTop = 4, disabled = not hasSavedID })
 
-    host:AddSimpleButton("Test notification", function()
-        prettyui.AchievementPopup.show({
-            title = "RuneStream",
-            text = "This is a test go-live notification.",
-            sound = settings.toastSoundEnabled(),
-            soundID = settings.toastSoundEnabled() and (enteredSoundID() or tonumber(settings.toastSoundID())) or nil,
-        })
-    end, { x = -90, xAnchor = 0.5, width = 180, marginTop = 8 })
+    host:AddSimpleButton(
+        "Test notification",
+        function()
+            prettyui.AchievementPopup.show({
+                title = "RuneStream",
+                text = "This is a test go-live notification.",
+                sound = settings.toastSoundEnabled(),
+                soundID = settings.toastSoundEnabled() and (enteredSoundID() or tonumber(settings.toastSoundID()))
+                    or nil,
+            })
+        end,
+        { x = -90, xAnchor = 0.5, width = 180, marginTop = 8 }
+    )
+
+    host:AddSimpleButton(
+        "Chat preview",
+        function()
+            panel.openChatPreview()
+        end,
+        { x = -90, xAnchor = 0.5, width = 180, marginTop = 4 }
+    )
 
     host:SetScrollable(true)
     view = host
