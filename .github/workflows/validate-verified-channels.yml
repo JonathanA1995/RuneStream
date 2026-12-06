@@ -3,7 +3,7 @@ name: Validate verified channel catalog
 on:
   pull_request:
     paths:
-      - "runestream-plugin/verified-channels.json"
+      - "verified-channels.json"
       - "extras/icon-generator/scripts/validate_verified_channels.py"
       - ".github/workflows/validate-verified-channels.yml"
 
@@ -19,4 +19,4 @@ jobs:
         with:
           python-version: "3.12"
       - name: Validate channel list
-        run: python extras/icon-generator/scripts/validate_verified_channels.py runestream-plugin/verified-channels.json
+        run: python extras/icon-generator/scripts/validate_verified_channels.py verified-channels.json

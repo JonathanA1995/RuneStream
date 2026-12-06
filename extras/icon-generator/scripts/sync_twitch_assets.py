@@ -18,7 +18,7 @@ from PIL import Image, ImageOps
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PLUGIN_ROOT = REPO_ROOT / "runestream-plugin"
-CHANNELS_FILE = PLUGIN_ROOT / "verified-channels.json"
+CHANNELS_FILE = REPO_ROOT / "verified-channels.json"
 RESOURCE_ROOT = PLUGIN_ROOT / "resources" / "twitch"
 RELAY_ENV_FILE = REPO_ROOT / "runestream-relay" / ".env"
 MAX_EMOTE_FRAMES = 48

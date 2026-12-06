@@ -17,7 +17,7 @@ Copies the plugin into the client's `dev_plugins` folder. Use `--live` to point 
 
 ## Bundled channel assets
 
-The verified asset-source catalog is [`verified-channels.json`](verified-channels.json), with separate `twitch` and `youtube` arrays. Add channel logins or handles there through a pull request. The pull request workflow validates both lists. The scheduled or manually triggered asset workflow currently downloads Twitch channel avatars, emotes, badges, global emotes, and global chat badges under `resources/twitch/`.
+The verified asset-source catalog is at the repository root: [`verified-channels.json`](../verified-channels.json), with separate `twitch` and `youtube` arrays. Add channel logins or handles there through a pull request. The pull request workflow validates both lists. The scheduled or manually triggered asset workflow currently downloads Twitch channel avatars, emotes, badges, global emotes, and global chat badges under `resources/twitch/`.
 
 Each channel folder contains `avatar.png`, `emotes.json`, `badges.json`, and `emotes/` and `badges/` directories. Twitch global assets are stored under `resources/twitch/global/`. Images are resized within 30×30 pixels, preserve aspect ratio, and are palette-compressed PNGs. Generated JSON manifests are minified. Animated emotes are split into numbered PNG frames, with their frame durations recorded in `emotes.json`, because the game plugin image resources are static images. The frame count is capped at 48 per animated emote.
 
