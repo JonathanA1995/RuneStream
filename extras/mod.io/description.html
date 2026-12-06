@@ -1,0 +1,28 @@
+<h2>About RuneStream</h2>
+<p>See Twitch and YouTube live status and chat while playing RuneScape 3. Follow channels, receive live notifications, and open chat in a dedicated in-game window. Connect Twitch to share your RuneScape loadout with viewers through the RuneStream Twitch Extension and configure stream event notifications. Streamer Mode is planned to help keep private information off stream.</p>
+
+<h2>Contact, feedback and collaboration</h2>
+<p>For issues, visit the <a href="https://github.com/JonathanA1995/RuneStream">RuneStream GitHub repository</a> or ask in the RuneScape Plugin Portal Discord. For data access or deletion requests, email <a href="mailto:info@runestream.net">info@runestream.net</a>.</p>
+
+<h2>Permissions</h2>
+<p>RuneStream requests optional HTTP access to connect to its relay at <a href="https://runestream.net">runestream.net</a>. When enabled, the plugin uses it for live status, chat, Twitch account connection, loadout sharing, and Twitch event notifications. These online features require HTTP access.</p>
+
+<h2>Data protection</h2>
+<h3>Data used</h3>
+<ul>
+  <li>Followed Twitch and YouTube channel names are sent to the RuneStream relay to retrieve live status and chat.</li>
+  <li>Chat displayed in the plugin includes message text and the author's display name.</li>
+  <li>Only when you opt into Streamer Mode and connect Twitch, the plugin reads the RuneScape display name, carried weight, inventory and equipment item IDs and quantities, skill levels and experience, and quest progress. This loadout is sent to the relay and can be shown to viewers through the Twitch Extension.</li>
+  <li>Only for Streamer Mode, Twitch connection data includes the connected account name and authorization tokens. Twitch event data may include event type, time, viewer name, and event details. If you enable Twitch chat notifications, those configured messages can also be posted to your Twitch chat.</li>
+</ul>
+
+<h3>Endpoints, retention and security</h3>
+<p>The RuneStream relay is hosted in the United States and is available at <a href="https://runestream.net">runestream.net</a>. It communicates with Twitch services for account authorization, events, and chat; Google YouTube APIs for requested channel status and chat; and the RuneScape item catalogue to look up item names.</p>
+<p>RuneStream does not write player or loadout data to Google or YouTube storage. YouTube API responses and chat are handled temporarily by the relay. Live chat, event data, and loadout snapshots are held in relay memory. Twitch authorization tokens are retained in the relay's local data file until the Twitch account is disconnected. The plugin also stores settings, its Twitch connection token, and a local loadout snapshot.</p>
+<p>Connections to the public RuneStream service use HTTPS. Requests requiring authorization use plugin tokens or Twitch Extension authorization. Twitch credentials are stored by the relay and removed when the account is disconnected.</p>
+
+<h3>Privacy notice</h3>
+<p>See the <a href="https://runestream.net/privacy">RuneStream Privacy Notice</a> for processing purposes and lawful basis, recipients, international transfers, retention periods, and your data rights.</p>
+
+<h2>Jagex EULA</h2>
+<p>This Plugin uses software licensed by Jagex to the developer under the terms of the <a href="https://legal.jagex.com/docs/terms/eula">Jagex End User Licence Agreement (EULA)</a> (and all terms incorporated into it by reference). The development and any use of the Plugin is at all times subject to the Jagex EULA.</p>

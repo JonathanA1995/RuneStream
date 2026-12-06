@@ -1,0 +1,22 @@
+name: Validate verified channel catalog
+
+on:
+  pull_request:
+    paths:
+      - "runestream-plugin/verified-channels.json"
+      - "extras/icon-generator/scripts/validate_verified_channels.py"
+      - ".github/workflows/validate-verified-channels.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Validate channel list
+        run: python extras/icon-generator/scripts/validate_verified_channels.py runestream-plugin/verified-channels.json
