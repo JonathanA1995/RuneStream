@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Download, resize, and bundle Twitch channel and global chat assets."""
 
+import argparse
 import io
 import json
 import os
@@ -13,17 +14,26 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
-from PIL import Image, ImageOps
+from PIL import Image
 
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
+REPO_ROOT = Path(__file__).resolve().parents[3]
 PLUGIN_ROOT = REPO_ROOT / "runestream-plugin"
 CHANNELS_FILE = REPO_ROOT / "verified-channels.json"
 RESOURCE_ROOT = PLUGIN_ROOT / "resources" / "twitch"
 RELAY_ENV_FILE = REPO_ROOT / "runestream-relay" / ".env"
 MAX_EMOTE_FRAMES = 48
-IMAGE_SIZE = 30
+AVATAR_SIZE = 32
+EMOTE_SIZE = 20
+BADGE_SIZE = 16
+AVATAR_COLORS = 128
+EMOTE_COLORS = 128
+BADGE_COLORS = 64
 TIMEOUT_SECONDS = 45
+KEEP_PNG_CHUNKS = {b"IHDR", b"PLTE", b"tRNS", b"IDAT", b"IEND"}
+UI_ICON_FILES = {
+    "ribbon.png",
+}
 
 
 def load_relay_env() -> None:
@@ -117,12 +127,50 @@ def safe_name(value: Any) -> str:
     return result or "emote"
 
 
-def save_png_icon(image: Image.Image, output_path: Path) -> None:
+def strip_ancillary_png_chunks(data: bytes) -> bytes:
+    if not data.startswith(b"\x89PNG\r\n\x1a\n"):
+        raise ValueError("image encoder did not produce a PNG")
+    chunks = [data[:8]]
+    position = 8
+    while position < len(data):
+        if position + 8 > len(data):
+            raise ValueError("truncated PNG chunk header")
+        length = int.from_bytes(data[position : position + 4], "big")
+        end = position + 12 + length
+        if end > len(data):
+            raise ValueError("truncated PNG chunk")
+        if data[position + 4 : position + 8] in KEEP_PNG_CHUNKS:
+            chunks.append(data[position:end])
+        position = end
+    return b"".join(chunks)
+
+
+def save_png_icon(
+    image: Image.Image,
+    output_path: Path,
+    max_size: int,
+    colors: int,
+) -> None:
     output_path.parent.mkdir(parents=True, exist_ok=True)
     rgba = image.convert("RGBA")
-    rgba.thumbnail((IMAGE_SIZE, IMAGE_SIZE), Image.Resampling.LANCZOS)
-    palette = rgba.quantize(colors=256, method=Image.Quantize.FASTOCTREE)
-    palette.save(output_path, format="PNG", optimize=True)
+    scale = max_size / max(rgba.width, rgba.height)
+    dimensions = (
+        max(1, round(rgba.width * scale)),
+        max(1, round(rgba.height * scale)),
+    )
+    if rgba.size != dimensions:
+        rgba = rgba.resize(dimensions, Image.Resampling.LANCZOS)
+    palette = rgba.quantize(
+        colors=colors,
+        method=Image.Quantize.FASTOCTREE,
+        dither=Image.Dither.NONE,
+    )
+    buffer = io.BytesIO()
+    palette.save(buffer, format="PNG", optimize=True, compress_level=9)
+    optimized = strip_ancillary_png_chunks(buffer.getvalue())
+    temporary = output_path.with_name(f"{output_path.name}.tmp-{os.getpid()}")
+    temporary.write_bytes(optimized)
+    temporary.replace(output_path)
 
 
 def emote_source(emote: dict[str, Any]) -> bytes:
@@ -143,7 +191,7 @@ def save_emote(emote: dict[str, Any], output_dir: Path) -> dict[str, Any]:
         frame_count = getattr(image, "n_frames", 1)
         if frame_count < 2:
             filename = f"{base}.png"
-            save_png_icon(image, output_dir / "emotes" / filename)
+            save_png_icon(image, output_dir / "emotes" / filename, EMOTE_SIZE, EMOTE_COLORS)
             return {"name": emote.get("name"), "id": emote.get("id"), "animated": False, "file": f"emotes/{filename}"}
 
         selected_count = min(frame_count, MAX_EMOTE_FRAMES)
@@ -155,7 +203,7 @@ def save_emote(emote: dict[str, Any], output_dir: Path) -> dict[str, Any]:
             image.seek(index)
             duration = image.info.get("duration", 100) or 100
             filename = f"frame_{index + 1:03d}.png"
-            save_png_icon(image.copy(), frame_dir / filename)
+            save_png_icon(image.copy(), frame_dir / filename, EMOTE_SIZE, EMOTE_COLORS)
             frames.append(
                 {"file": f"emotes/{frame_dir_name}/{filename}", "durationMs": duration}
             )
@@ -178,7 +226,12 @@ def save_badges(badge_sets: list[dict[str, Any]], output_dir: Path) -> list[dict
             if not image_url:
                 continue
             with Image.open(io.BytesIO(request_bytes(image_url))) as image:
-                save_png_icon(image, output_dir / set_dir / f"{safe_name(version.get('id', ''))}.png")
+                save_png_icon(
+                    image,
+                    output_dir / set_dir / f"{safe_name(version.get('id', ''))}.png",
+                    BADGE_SIZE,
+                    BADGE_COLORS,
+                )
             manifest.append(
                 {
                     "setId": badge_set.get("set_id"),
@@ -218,7 +271,7 @@ def sync_channel(login: str, headers: dict[str, str]) -> None:
     (temp_dir / "badges").mkdir(parents=True)
     try:
         with Image.open(io.BytesIO(request_bytes(channel["profile_image_url"]))) as avatar:
-            save_png_icon(avatar, temp_dir / "avatar.png")
+            save_png_icon(avatar, temp_dir / "avatar.png", AVATAR_SIZE, AVATAR_COLORS)
         emote_manifest = [save_emote(emote, temp_dir) for emote in emotes]
         write_json(
             temp_dir / "emotes.json",
@@ -259,7 +312,58 @@ def sync_global_assets(headers: dict[str, str]) -> None:
         raise
 
 
+def optimize_existing_assets() -> None:
+    if not RESOURCE_ROOT.exists():
+        raise FileNotFoundError(f"Twitch resources directory not found: {RESOURCE_ROOT}")
+    assets = []
+    for path in RESOURCE_ROOT.rglob("*.png"):
+        relative = path.relative_to(RESOURCE_ROOT)
+        if any(".tmp-" in part for part in relative.parts):
+            continue
+        if relative.name == "avatar.png":
+            settings = (AVATAR_SIZE, AVATAR_COLORS)
+        elif "badges" in relative.parts:
+            settings = (BADGE_SIZE, BADGE_COLORS)
+        elif "emotes" in relative.parts:
+            settings = (EMOTE_SIZE, EMOTE_COLORS)
+        else:
+            continue
+        assets.append((path, *settings))
+
+    for name in UI_ICON_FILES:
+        path = PLUGIN_ROOT / "resources" / name
+        if not path.is_file():
+            continue
+        with Image.open(path) as source:
+            max_size = max(source.width, source.height)
+        assets.append((path, max_size, 64))
+
+    before = sum(path.stat().st_size for path, _, _ in assets)
+    for path, max_size, colors in assets:
+        with Image.open(path) as source:
+            image = source.copy()
+        save_png_icon(image, path, max_size, colors)
+    after = sum(path.stat().st_size for path, _, _ in assets)
+    saved = before - after
+    percent = (saved / before * 100) if before else 0
+    print(
+        f"Optimized {len(assets)} assets: {before:,} -> {after:,} bytes "
+        f"({saved:,} bytes, {percent:.1f}% smaller)"
+    )
+
+
 def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--optimize-existing",
+        action="store_true",
+        help="resize and recompress bundled Twitch PNGs without downloading",
+    )
+    args = parser.parse_args()
+    if args.optimize_existing:
+        optimize_existing_assets()
+        return 0
+
     load_relay_env()
     catalog = json.loads(CHANNELS_FILE.read_text(encoding="utf-8"))
     channels = catalog.get("twitch") if isinstance(catalog, dict) else None

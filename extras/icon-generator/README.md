@@ -8,3 +8,4 @@ Install the Twitch asset dependency from the repository root with `python -m pip
 - `scripts/validate_verified_channels.py` validates the Twitch and YouTube entries in the verified channel catalog.
 - `scripts/generate_twitch_asset_index.py <output.lua>` creates the Lua emote index used by the plugin build.
 - `scripts/build_icons.py` renders the local StreamScape SVG icons. Install its extra renderer from the repository root with `python -m pip install -r extras/icon-generator/requirements-icons.txt`; use `--icons` to select the design handoff icon directory and `--output` to choose the resource output directory.
+- `python extras/icon-generator/scripts/sync_twitch_assets.py --optimize-existing` resizes and recompresses the bundled Twitch images and ribbon icon offline, without contacting Twitch, and reports the byte savings.

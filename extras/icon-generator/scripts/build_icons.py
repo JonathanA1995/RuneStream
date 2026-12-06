@@ -2,6 +2,7 @@
 """Render the StreamScape SVG icons used by the RuneStream plugin."""
 
 import argparse
+import io
 import struct
 from pathlib import Path
 
@@ -9,7 +10,7 @@ import cairosvg
 from PIL import Image
 
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
+REPO_ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_ICON_ROOT = (
     Path.home()
     / "Desktop"
@@ -50,8 +51,8 @@ def render(svg_text: str, width: int, height: int, output: Path) -> None:
     png = cairosvg.svg2png(
         bytestring=svg_text.encode("utf-8"), output_width=width, output_height=height
     )
-    image = Image.open(__import__("io").BytesIO(png)).convert("RGBA")
-    image.save(output, format="PNG", optimize=True)
+    rgba = Image.open(io.BytesIO(png)).convert("RGBA")
+    rgba.save(output, format="PNG", optimize=True, compress_level=9)
     output.write_bytes(strip_ancillary_chunks(output.read_bytes()))
     print(f"wrote {output.name} ({width}x{height})")
 
