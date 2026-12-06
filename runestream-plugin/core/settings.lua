@@ -3,6 +3,7 @@ local M = {}
 local CHANNELS_KEY_PREFIX = "runestream.channels."
 local TOAST_ENABLED_KEY = "runestream.toastEnabled"
 local TOAST_SOUND_KEY = "runestream.toastSound"
+local TOAST_SOUND_ID_KEY = "runestream.toastSoundId"
 local BORDERLESS_CHAT_KEY = "runestream.borderlessChat"
 local DEFAULTS_SEEDED_KEY = "runestream.defaultsSeeded"
 local TWITCH_PLUGIN_TOKEN_KEY = "runestream.twitchPluginToken"
@@ -103,6 +104,18 @@ end
 
 function M.setToastSoundEnabled(value)
     PersistentDB:SetBool(TOAST_SOUND_KEY, value)
+end
+
+function M.toastSoundID()
+    local value = PersistentDB:GetString(TOAST_SOUND_ID_KEY)
+    if type(value) ~= "string" or not value:match("^%d+$") then
+        return tostring(id.Sound.ARCH_INFO_POPUP)
+    end
+    return value
+end
+
+function M.setToastSoundID(value)
+    PersistentDB:SetString(TOAST_SOUND_ID_KEY, value)
 end
 
 function M.borderlessChat()

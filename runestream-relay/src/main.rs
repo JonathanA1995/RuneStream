@@ -54,6 +54,7 @@ async fn main() -> anyhow::Result<()> {
     for auth in state.token_store.all() {
         tokio::spawn(twitch::eventsub::start_for_streamer(state.clone(), auth.broadcaster_login));
     }
+    tokio::spawn(twitch::helix::run_batched_live_status_poller(state.clone()));
     let app = routes::router(state);
 
     let port = std::env::var("BIND_PORT").unwrap_or_else(|_| "8080".to_string());

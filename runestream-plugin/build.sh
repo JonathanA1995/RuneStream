@@ -56,6 +56,8 @@ if [ -d resources ]; then
     cp -r resources "$BUILD_DIR/resources"
 fi
 
+python "$ROOT/../extras/icon-generator/scripts/generate_twitch_asset_index.py" "$BUILD_DIR/modules/twitch_asset_index.lua"
+
 sed -i -E "s#\"relay\": *\"[^\"]*\"#\"relay\": \"$relay_url\"#" "$BUILD_DIR/plugin.json"
 
 extract_requires() {

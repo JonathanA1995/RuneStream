@@ -2,6 +2,7 @@ local M = {}
 
 local settings = require("core/settings")
 local api = require("core/api")
+local panel = require("modules/panel")
 
 local STATE_ID = "runestream:settings"
 local TICKS_PER_SECOND = 50
@@ -230,6 +231,93 @@ build = function(parent)
     })
 
     buildTwitchConnection(host)
+
+    local savedSoundID = settings.toastSoundID()
+    host:AddText({
+        text = "Sound:",
+        marginTop = 12,
+        width = 60,
+        height = 30,
+        maxLines = 1,
+        alignVertical = ui.AlignMode.CENTRE,
+    })
+
+    local useIDButton
+    local playSoundButton
+    local soundIDField
+    soundIDField = host:AddTextField({
+        text = savedSoundID,
+        placeholder = "Sound ID",
+        maxLength = 10,
+        width = 130,
+        inline = true,
+        columnGap = 6,
+        onChange = function(_field, _reason, value)
+            value = type(value) == "string" and value or ""
+            local containsNonDigit = value:find("%D") ~= nil
+            if containsNonDigit then
+                soundIDField:SetText(value:gsub("%D", ""), false)
+            end
+            local hasValue = value ~= "" and not containsNonDigit
+            if useIDButton ~= nil then
+                useIDButton:SetDisabled(not hasValue)
+            end
+            if playSoundButton ~= nil then
+                playSoundButton:SetDisabled(not hasValue)
+            end
+        end,
+    })
+
+    local function enteredSoundID()
+        local value = soundIDField:GetText()
+        if type(value) ~= "string" or not value:match("^%d+$") then
+            return nil
+        end
+        local numericID = tonumber(value)
+        if numericID ~= nil and numericID >= 0 and numericID == math.floor(numericID) then
+            return numericID
+        end
+        return nil
+    end
+
+    local hasSavedID = savedSoundID:match("^%d+$") ~= nil
+    useIDButton = host:AddSimpleButton("Use ID", function()
+        local numericID = enteredSoundID()
+        if numericID ~= nil then
+            settings.setToastSoundID(tostring(numericID))
+        end
+    end, { inline = true, width = 82, height = 30, marginTop = 4, columnGap = 6, disabled = not hasSavedID })
+
+    playSoundButton = host:AddSimpleButton("Play sound", function()
+        local soundID = enteredSoundID()
+        if soundID ~= nil then
+            pcall(function()
+                audio.Play(soundID)
+            end)
+        end
+    end, { inline = true, width = 120, height = 30, marginTop = 4, disabled = not hasSavedID })
+
+    host:AddSimpleButton(
+        "Test notification",
+        function()
+            prettyui.AchievementPopup.show({
+                title = "RuneStream",
+                text = "This is a test go-live notification.",
+                sound = settings.toastSoundEnabled(),
+                soundID = settings.toastSoundEnabled() and (enteredSoundID() or tonumber(settings.toastSoundID()))
+                    or nil,
+            })
+        end,
+        { x = -90, xAnchor = 0.5, width = 180, marginTop = 8 }
+    )
+
+    host:AddSimpleButton(
+        "Chat preview",
+        function()
+            panel.openChatPreview()
+        end,
+        { x = -90, xAnchor = 0.5, width = 180, marginTop = 4 }
+    )
 
     host:SetScrollable(true)
     view = host

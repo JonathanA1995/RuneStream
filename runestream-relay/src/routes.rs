@@ -55,12 +55,6 @@ fn spawn_pollers(state: Arc<AppState>, platform: Platform, channel: String, chan
     let cancel = channel_state.cancel.clone();
     match platform {
         Platform::Twitch => {
-            tokio::spawn(twitch::helix::run_live_status_poller(
-                state.clone(),
-                channel.clone(),
-                channel_state.clone(),
-                cancel.clone(),
-            ));
             tokio::spawn(twitch::irc::run_chat_reader(channel, channel_state, cancel));
         }
         Platform::Youtube => {

@@ -1,0 +1,127 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#11100f"/>
+      <stop offset="0.55" stop-color="#1b1712"/>
+      <stop offset="1" stop-color="#10191a"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="78%" cy="44%" r="63%">
+      <stop offset="0" stop-color="#4fc7be" stop-opacity=".15"/>
+      <stop offset=".56" stop-color="#9b6be8" stop-opacity=".07"/>
+      <stop offset="1" stop-color="#11100f" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f4c76f"/>
+      <stop offset="1" stop-color="#d88e28"/>
+    </linearGradient>
+    <linearGradient id="card" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#27231d"/>
+      <stop offset="1" stop-color="#191714"/>
+    </linearGradient>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="180%">
+      <feDropShadow dx="0" dy="18" stdDeviation="22" flood-color="#000" flood-opacity=".48"/>
+    </filter>
+    <pattern id="grain" width="90" height="90" patternUnits="userSpaceOnUse">
+      <circle cx="8" cy="12" r="1" fill="#fff" opacity=".04"/>
+      <circle cx="54" cy="48" r="1" fill="#fff" opacity=".035"/>
+      <circle cx="78" cy="20" r="1" fill="#fff" opacity=".03"/>
+    </pattern>
+  </defs>
+
+  <rect width="1600" height="900" fill="url(#bg)"/>
+  <rect width="1600" height="900" fill="url(#glow)"/>
+  <rect width="1600" height="900" fill="url(#grain)"/>
+  <path d="M0 740 Q360 660 720 760 T1600 710 V900 H0Z" fill="#0b0d0c" opacity=".5"/>
+  <path d="M0 770 Q340 700 730 800 T1600 750" fill="none" stroke="#d5a34b" stroke-opacity=".12" stroke-width="2"/>
+
+  <!-- StreamScape handoff mark: gold chat outline and teal live dot. -->
+  <g transform="translate(120 122) scale(1.12)">
+    <path d="M10 10 H54 A6 6 0 0 1 60 16 V40 A6 6 0 0 1 54 46 H30 L19 56 V46 H10 A6 6 0 0 1 4 40 V16 A6 6 0 0 1 10 10 Z" fill="#211c14" stroke="url(#gold)" stroke-width="4" stroke-linejoin="round"/>
+    <circle cx="23" cy="28" r="5" fill="#4FC7BE"/>
+    <circle cx="42" cy="28" r="3.5" fill="#E0A23A" opacity=".9"/>
+  </g>
+  <text x="218" y="164" fill="#e7dfd0" font-family="Georgia, 'Times New Roman', serif" font-size="34" letter-spacing="4">RUNESTREAM</text>
+  <text x="221" y="198" fill="#a89a80" font-family="Arial, sans-serif" font-size="15" letter-spacing="3">THE STREAM, INSIDE THE GAME</text>
+
+  <text x="120" y="337" fill="#e0a23a" font-family="Arial, sans-serif" font-size="17" font-weight="700" letter-spacing="4">A RUNESCAPE 3 PLUGIN</text>
+  <text x="116" y="435" fill="#f2eadb" font-family="Georgia, 'Times New Roman', serif" font-size="76" font-weight="700" letter-spacing="-2">Live creators.</text>
+  <text x="116" y="521" fill="#f2eadb" font-family="Georgia, 'Times New Roman', serif" font-size="76" font-weight="700" letter-spacing="-2">In-game.</text>
+  <rect x="120" y="558" width="76" height="4" rx="2" fill="url(#gold)"/>
+  <text x="120" y="616" fill="#c4b9a5" font-family="Arial, sans-serif" font-size="25">Twitch + YouTube live status and chat</text>
+  <text x="120" y="654" fill="#c4b9a5" font-family="Arial, sans-serif" font-size="25">with streamer loadouts for your stream.</text>
+
+  <g transform="translate(120 712)">
+    <rect width="190" height="48" rx="24" fill="#242019" stroke="#826431" stroke-opacity=".75"/>
+    <path d="M20 16 L18 20 V34 H23 V37 H26 L29 34 H33 L37 30 V16 Z" transform="translate(0 2) scale(.8)" fill="#9b6be8"/>
+    <path d="M23 19 H34 V28 L31 31 H28 L26 33 V31 H23 Z" transform="translate(0 2) scale(.8)" fill="#17131d"/>
+    <path d="M28 22 H30 V26 H28 Z M32 22 H34 V26 H32 Z" transform="translate(0 2) scale(.8)" fill="#9b6be8"/>
+    <text x="52" y="30" fill="#e6d8b8" font-family="Arial, sans-serif" font-size="16" font-weight="700" letter-spacing="1">TWITCH</text>
+    <circle cx="131" cy="24" r="2" fill="#7e7058"/>
+    <rect x="146" y="14" width="25" height="19" rx="5" fill="#e0413a"/>
+    <path d="M156 18 L165 23.5 L156 29 Z" fill="#fff"/>
+  </g>
+
+  <!-- Product UI illustration. -->
+  <g filter="url(#shadow)">
+    <rect x="812" y="140" width="650" height="620" rx="28" fill="url(#card)" stroke="#887143" stroke-opacity=".5" stroke-width="2"/>
+    <path d="M840 140 H1434 A28 28 0 0 1 1462 168 V220 H812 V168 A28 28 0 0 1 840 140Z" fill="#211e19"/>
+    <circle cx="850" cy="180" r="6" fill="#4fc7be"/>
+    <text x="872" y="186" fill="#e8ddc5" font-family="Arial, sans-serif" font-size="18" font-weight="700" letter-spacing="2">STREAMERS</text>
+    <rect x="1281" y="163" width="146" height="34" rx="17" fill="#2b2420"/>
+    <circle cx="1300" cy="180" r="5" fill="#e75249"/>
+    <text x="1314" y="185" fill="#e9b7a9" font-family="Arial, sans-serif" font-size="13" font-weight="700" letter-spacing="1">LIVE NOW</text>
+
+    <!-- Twitch channel row -->
+    <rect x="844" y="250" width="586" height="104" rx="18" fill="#211f1b" stroke="#514637" stroke-opacity=".45"/>
+    <rect x="864" y="270" width="64" height="64" rx="16" fill="#34264a"/>
+    <path d="M883 282 L880 289 V316 H889 V322 H894 L901 316 H909 L918 307 V282 Z" fill="#9b6be8"/>
+    <path d="M886 285 H915 V306 L907 314 H899 L893 320 V314 H886 Z" fill="#211a2c"/>
+    <path d="M898 291 H902 V300 H898 Z M907 291 H911 V300 H907 Z" fill="#b993ff"/>
+    <text x="950" y="291" fill="#eee5d6" font-family="Arial, sans-serif" font-size="23" font-weight="700">RuneScape</text>
+    <text x="950" y="322" fill="#988d7b" font-family="Arial, sans-serif" font-size="15">Twitch channel</text>
+    <circle cx="1374" cy="302" r="6" fill="#4fc7be"/>
+    <text x="1389" y="307" fill="#81d8ca" font-family="Arial, sans-serif" font-size="13" font-weight="700" letter-spacing="1">LIVE</text>
+
+    <!-- YouTube channel row -->
+    <rect x="844" y="370" width="586" height="104" rx="18" fill="#211f1b" stroke="#514637" stroke-opacity=".45"/>
+    <rect x="864" y="390" width="64" height="64" rx="16" fill="#432522"/>
+    <rect x="879" y="405" width="35" height="27" rx="8" fill="#e0413a"/>
+    <path d="M893 411 L905 418.5 L893 426 Z" fill="#fff"/>
+    <text x="950" y="411" fill="#eee5d6" font-family="Arial, sans-serif" font-size="23" font-weight="700">RuneScape</text>
+    <text x="950" y="442" fill="#988d7b" font-family="Arial, sans-serif" font-size="15">YouTube channel</text>
+    <circle cx="1374" cy="422" r="6" fill="#4fc7be"/>
+    <text x="1389" y="427" fill="#81d8ca" font-family="Arial, sans-serif" font-size="13" font-weight="700" letter-spacing="1">LIVE</text>
+
+    <!-- In-game chat card -->
+    <rect x="844" y="493" width="330" height="235" rx="18" fill="#171614" stroke="#514637" stroke-opacity=".45"/>
+    <path d="M866 514 H883 V527 H875 L870 531 V527 H866 Z" fill="none" stroke="#4fc7be" stroke-width="2" stroke-linejoin="round"/>
+    <text x="897" y="528" fill="#e8ddc5" font-family="Arial, sans-serif" font-size="15" font-weight="700" letter-spacing="1.5">LIVE CHAT</text>
+    <rect x="866" y="549" width="182" height="34" rx="11" fill="#27221b"/>
+    <text x="880" y="571" fill="#d7c5a4" font-family="Arial, sans-serif" font-size="14">Good luck on the grind!</text>
+    <rect x="902" y="591" width="246" height="34" rx="11" fill="#19302d"/>
+    <text x="916" y="613" fill="#b9e6dc" font-family="Arial, sans-serif" font-size="14">Thanks! Welcome in.</text>
+    <rect x="866" y="633" width="214" height="34" rx="11" fill="#27221b"/>
+    <text x="880" y="655" fill="#d7c5a4" font-family="Arial, sans-serif" font-size="14">Huge drop incoming...</text>
+    <rect x="866" y="687" width="278" height="1" fill="#554731" opacity=".65"/>
+    <circle cx="878" cy="706" r="5" fill="#4fc7be"/>
+    <text x="893" y="711" fill="#8d8271" font-family="Arial, sans-serif" font-size="12">Chat appears in its own game window</text>
+
+    <!-- Streamer loadout preview -->
+    <rect x="1192" y="493" width="238" height="235" rx="18" fill="#201c17" stroke="#a27a37" stroke-opacity=".6"/>
+    <text x="1215" y="526" fill="#e6d8b8" font-family="Arial, sans-serif" font-size="13" font-weight="700" letter-spacing="1">LOADOUT</text>
+    <text x="1215" y="558" fill="#988d7b" font-family="Arial, sans-serif" font-size="13">STREAMER PREVIEW</text>
+    <g fill="#2b2721" stroke="#69563a" stroke-width="1">
+      <rect x="1215" y="588" width="49" height="49" rx="10"/><rect x="1273" y="588" width="49" height="49" rx="10"/><rect x="1331" y="588" width="49" height="49" rx="10"/>
+      <rect x="1215" y="646" width="49" height="49" rx="10"/><rect x="1273" y="646" width="49" height="49" rx="10"/><rect x="1331" y="646" width="49" height="49" rx="10"/>
+    </g>
+    <path d="M1230 612 L1239 598 L1248 612 L1244 627 H1234 Z" fill="#63b5a4" opacity=".9"/>
+    <path d="M1287 601 H1308 L1314 609 L1308 627 H1287 L1281 609 Z" fill="#d7a64d" opacity=".9"/>
+    <path d="M1345 601 H1367 V625 H1345 Z M1351 595 H1361 V601 H1351 Z" fill="#9b6be8" opacity=".9"/>
+    <path d="M1227 661 L1252 679 M1252 661 L1227 679" stroke="#de6159" stroke-width="4" stroke-linecap="round"/>
+    <circle cx="1297" cy="670" r="12" fill="#4fc7be" opacity=".9"/>
+    <path d="M1290 670 L1295 675 L1304 664" fill="none" stroke="#10201d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M1344 682 L1355 657 L1367 682 Z" fill="#c98d43" opacity=".95"/>
+  </g>
+
+  <text x="1480" y="845" fill="#897d69" font-family="Arial, sans-serif" font-size="14" text-anchor="end" letter-spacing="2">RUNESTREAM.NET</text>
+</svg>

@@ -200,7 +200,13 @@ async fn poll_chat_page(
     let mut chat = channel_state.chat.lock().await;
     for item in resp.items {
         if let Some(text) = item.snippet.display_message {
-            chat.push(item.author_details.display_name, text, None);
+            chat.push(
+                item.author_details.display_name,
+                text,
+                None,
+                Vec::new(),
+                Vec::new(),
+            );
         }
     }
     drop(chat);

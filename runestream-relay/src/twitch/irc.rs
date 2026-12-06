@@ -9,6 +9,7 @@ use tokio_rustls::rustls::{ClientConfig, RootCertStore};
 use tokio_rustls::TlsConnector;
 use tokio_util::sync::CancellationToken;
 
+use crate::models::{ChatBadge, ChatEmote};
 use crate::state::ChannelState;
 
 const IRC_HOST: &str = "irc.chat.twitch.tv";
@@ -93,8 +94,8 @@ async fn connect_and_read(
                     write_half.write_all(b"PONG :tmi.twitch.tv\r\n").await?;
                     continue;
                 }
-                if let Some((author, text, colour)) = parse_privmsg(&line) {
-                    channel_state.chat.lock().await.push(author, text, colour);
+                if let Some((author, text, colour, badges, emotes)) = parse_privmsg(&line) {
+                    channel_state.chat.lock().await.push(author, text, colour, badges, emotes);
                 }
             }
             _ = refcount_check.tick() => {
@@ -107,7 +108,15 @@ async fn connect_and_read(
     }
 }
 
-fn parse_privmsg(line: &str) -> Option<(String, String, Option<String>)> {
+fn parse_privmsg(
+    line: &str,
+) -> Option<(
+    String,
+    String,
+    Option<String>,
+    Vec<ChatBadge>,
+    Vec<ChatEmote>,
+)> {
     let mut rest = line;
     let mut tags = None;
     if let Some(stripped) = rest.strip_prefix('@') {
@@ -126,6 +135,8 @@ fn parse_privmsg(line: &str) -> Option<(String, String, Option<String>)> {
 
     let mut colour = None;
     let mut display_name = None;
+    let mut badge_tag = None;
+    let mut emote_tag = None;
     if let Some(tag_part) = tags {
         for pair in tag_part.split(';') {
             if let Some((key, value)) = pair.split_once('=') {
@@ -135,6 +146,8 @@ fn parse_privmsg(line: &str) -> Option<(String, String, Option<String>)> {
                 match key {
                     "color" => colour = Some(value.to_string()),
                     "display-name" => display_name = Some(value.to_string()),
+                    "badges" => badge_tag = Some(value),
+                    "emotes" => emote_tag = Some(value),
                     _ => {}
                 }
             }
@@ -142,5 +155,43 @@ fn parse_privmsg(line: &str) -> Option<(String, String, Option<String>)> {
     }
 
     let author = display_name.unwrap_or(login);
-    Some((author, text.to_string(), colour))
+    let badges = badge_tag
+        .unwrap_or_default()
+        .split(',')
+        .filter_map(|badge| {
+            let (set_id, id) = badge.split_once('/')?;
+            Some(ChatBadge {
+                set_id: set_id.to_string(),
+                id: id.to_string(),
+            })
+        })
+        .collect();
+    let emotes = parse_emotes(emote_tag.unwrap_or_default());
+    Some((author, text.to_string(), colour, badges, emotes))
+}
+
+fn parse_emotes(tag: &str) -> Vec<ChatEmote> {
+    let mut emotes = Vec::new();
+    for entry in tag.split('/') {
+        let Some((id, ranges)) = entry.split_once(':') else {
+            continue;
+        };
+        for range in ranges.split(',') {
+            let Some((start, end)) = range.split_once('-') else {
+                continue;
+            };
+            let (Ok(start), Ok(end)) = (start.parse::<usize>(), end.parse::<usize>()) else {
+                continue;
+            };
+            if end >= start {
+                emotes.push(ChatEmote {
+                    id: id.to_string(),
+                    start,
+                    end,
+                });
+            }
+        }
+    }
+    emotes.sort_by_key(|emote| emote.start);
+    emotes
 }

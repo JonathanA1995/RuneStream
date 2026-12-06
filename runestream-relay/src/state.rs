@@ -7,7 +7,10 @@ use dashmap::DashMap;
 use tokio::sync::{Mutex, RwLock};
 use tokio_util::sync::CancellationToken;
 
-use crate::models::{ChannelKey, ChatMessage, LiveStatus, LoadoutSnapshot, TwitchEvent, TwitchEventKind};
+use crate::models::{
+    ChannelKey, ChatBadge, ChatEmote, ChatMessage, LiveStatus, LoadoutSnapshot, TwitchEvent,
+    TwitchEventKind,
+};
 use crate::persist::TokenStore;
 use crate::twitch::oauth::PairingHandle;
 
@@ -29,7 +32,14 @@ impl ChatBuffer {
         }
     }
 
-    pub fn push(&mut self, author: String, text: String, colour: Option<String>) {
+    pub fn push(
+        &mut self,
+        author: String,
+        text: String,
+        colour: Option<String>,
+        badges: Vec<ChatBadge>,
+        emotes: Vec<ChatEmote>,
+    ) {
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
         if self.messages.len() >= CHAT_BUFFER_CAPACITY {
             self.messages.pop_front();
@@ -40,6 +50,8 @@ impl ChatBuffer {
             text,
             timestamp: chrono::Utc::now(),
             colour,
+            badges,
+            emotes,
         });
     }
 

@@ -56,6 +56,21 @@ pub struct ChatMessage {
     pub text: String,
     pub timestamp: chrono::DateTime<chrono::Utc>,
     pub colour: Option<String>,
+    pub badges: Vec<ChatBadge>,
+    pub emotes: Vec<ChatEmote>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ChatBadge {
+    pub set_id: String,
+    pub id: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ChatEmote {
+    pub id: String,
+    pub start: usize,
+    pub end: usize,
 }
 
 #[derive(Debug, Deserialize)]

@@ -51,6 +51,11 @@ local function describe(request)
 end
 
 local function call(path, method, bodyTable, done, headers)
+    if not M.allowed() then
+        done({ ok = false, message = "httpAccess permission is not enabled" }, nil)
+        return nil
+    end
+
     local ok, request = pcall(function()
         return HTTPRequest.new(Plugin.urls.relay, path)
     end)
