@@ -2144,8 +2144,8 @@ buildStreamers = function()
             widthAnchor = 0,
         }))
 
-        track(page:AddSimpleButton(
-            resource("icon_streamer_on_256") or id.Sprite.RS3_ICON_TAB_SOCIAL,
+        local streamerButton = track(page:AddSimpleButton(
+            id.Sprite.RS3_ICON_TAB_SOCIAL,
             openStreamerPane,
             {
                 y = 0,
@@ -2156,6 +2156,15 @@ buildStreamers = function()
                 iconSize = 20,
             }
         ))
+
+        local streamerIconRes = resource("icon_streamer_on_256")
+        if streamerIconRes and streamerButton.root then
+            local streamerIcon = ui.Sprite.new(streamerButton.root)
+            streamerIcon:SetPos(4, 4, 0, 0)
+            streamerIcon:SetSize(20, 20, 0, 0)
+            streamerIcon.sprite = streamerIconRes
+            streamerIcon.clickthrough = true
+        end
 
         local dark, light = splitterLines(page.content, HEADER_HEIGHT, 0)
         track(dark)

@@ -46,6 +46,28 @@ export default function DevEventButtons({ settings, authTokenRef }) {
             .catch((err) => setInjectError("Relay didn't take it (" + err.message + ")"));
     }
 
+    function fireBitsEffect(effect) {
+        if (window.RUNESTREAM_DEV_MOCK_API) {
+            return;
+        }
+        setInjectError(null);
+        fetch(EBS + "/ext/events/inject", {
+            method: "POST",
+            headers: { Authorization: "Bearer " + authTokenRef.current, "Content-Type": "application/json" },
+            body: JSON.stringify({
+                kind: "bits_effect",
+                viewerName: "dev",
+                fields: { effect },
+            }),
+        })
+            .then((r) => {
+                if (!r.ok) {
+                    throw new Error(String(r.status));
+                }
+            })
+            .catch((err) => setInjectError("Relay didn't take it (" + err.message + ")"));
+    }
+
     return (
         <div style={{ position: "fixed", top: 12, right: 12, zIndex: 1000, display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 8, fontFamily: "Segoe UI, Arial, sans-serif", pointerEvents: "auto" }}>
             <div style={{ display: "flex", flexDirection: "column", gap: 4, background: "rgba(12,10,7,.75)", padding: 8, borderRadius: 4 }}>
@@ -61,6 +83,23 @@ export default function DevEventButtons({ settings, authTokenRef }) {
                         }}
                     >
                         {alert.name}
+                    </button>
+                ))}
+            </div>
+
+            <div style={{ display: "flex", flexDirection: "column", gap: 4, background: "rgba(12,10,7,.75)", padding: 8, borderRadius: 4 }}>
+                <span style={{ color: "#a8987a", fontSize: 11, textTransform: "uppercase", letterSpacing: "0.04em" }}>Dev: fake a bits effect</span>
+                {S.BIT_EFFECTS.map((effect) => (
+                    <button
+                        key={effect.id}
+                        type="button"
+                        onClick={() => fireBitsEffect(effect.id)}
+                        style={{
+                            font: "inherit", fontSize: 12, fontWeight: 600, color: "#f0e3c2", background: "#1a140d",
+                            border: "1px solid #4a3b26", borderRadius: 3, padding: "4px 10px", cursor: "pointer", textAlign: "left",
+                        }}
+                    >
+                        {effect.name}
                     </button>
                 ))}
             </div>

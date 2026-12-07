@@ -130,7 +130,7 @@ export default function App() {
                 fetch(EBS + "/ext/bits/redeem", {
                     method: "POST",
                     headers: { Authorization: "Bearer " + authTokenRef.current, "Content-Type": "application/json" },
-                    body: JSON.stringify({ transactionReceipt: transaction.transactionReceipt }),
+                    body: JSON.stringify({ transactionReceipt: transaction.transactionReceipt, displayName: transaction.displayName }),
                 })
                     .then((response) => {
                         if (!response.ok) {

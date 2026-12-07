@@ -169,6 +169,7 @@ pub enum TwitchEventKind {
     CharityStart,
     CharityProgress,
     CharityStop,
+    BitsEffect,
 }
 
 #[derive(Debug, Clone, Serialize)]

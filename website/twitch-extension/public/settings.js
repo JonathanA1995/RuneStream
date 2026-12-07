@@ -4,9 +4,14 @@
     var SETTINGS_VERSION = "1";
 
     var BIT_EFFECTS = [
-        { id: "shake", name: "Camera shake", desc: "Shakes the streamer's camera for 3 seconds.", done: "Shaking the camera for 3 seconds." },
         { id: "death", name: "Death sound", desc: "Plays the death sound in the streamer's game.", done: "Playing the death sound." },
-        { id: "blackout", name: "Blackout", desc: "Turns the streamer's screen black for 5 seconds.", done: "Screen goes black for 5 seconds." },
+        { id: "blackout", name: "Blackout", desc: "Fades the streamer's game view to black for 5 seconds.", done: "Screen fades to black for 5 seconds." },
+        { id: "tint", name: "Mystery tint", desc: "Fades a random colour over the streamer's game view for 4 seconds.", done: "Screen gets a mystery tint for 4 seconds." },
+        { id: "vignette", name: "Low health warning", desc: "Flashes a pulsing red border around the streamer's game view for 3 seconds.", done: "Low health warning flashes for 3 seconds." },
+        { id: "hide_minimap", name: "Hide minimap", desc: "Hides the streamer's minimap for 8 seconds.", done: "Minimap hidden for 8 seconds." },
+        { id: "hide_inventory", name: "Hide inventory", desc: "Hides the streamer's inventory for 8 seconds.", done: "Inventory hidden for 8 seconds." },
+        { id: "hide_action_bar", name: "Hide action bar", desc: "Hides the streamer's action bar for 8 seconds.", done: "Action bar hidden for 8 seconds." },
+        { id: "fake_low_hp", name: "Fake low HP", desc: "Makes the streamer's health display show 1 HP for 3 seconds (doesn't actually hurt them).", done: "Health display faked to 1 for 3 seconds." },
     ];
     var BIT_PRICES = [10, 25, 50, 100, 150, 200, 250, 500, 1000];
     var BIT_COOLDOWNS = [15, 30, 60, 120, 300];
@@ -36,9 +41,14 @@
             bits: {
                 paused: false,
                 rewards: {
-                    shake: { on: true, price: 100, cooldown: 30 },
                     death: { on: true, price: 200, cooldown: 60 },
-                    blackout: { on: false, price: 500, cooldown: 120 },
+                    blackout: { on: true, price: 500, cooldown: 120 },
+                    tint: { on: true, price: 150, cooldown: 60 },
+                    vignette: { on: true, price: 250, cooldown: 90 },
+                    hide_minimap: { on: false, price: 300, cooldown: 120 },
+                    hide_inventory: { on: false, price: 300, cooldown: 120 },
+                    hide_action_bar: { on: false, price: 300, cooldown: 120 },
+                    fake_low_hp: { on: true, price: 150, cooldown: 60 },
                 },
             },
             alerts: {

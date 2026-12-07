@@ -3,6 +3,7 @@ local M = {}
 local settings = require("core/settings")
 local api = require("core/api")
 local overhead = require("modules/overhead")
+local bitsEffects = require("modules/bits_effects")
 
 local TICKS_PER_SECOND = 50
 local POLL_INTERVAL_TICKS = TICKS_PER_SECOND * 1
@@ -39,6 +40,11 @@ local function resolveTemplate(template, event)
 end
 
 local function dispatch(event)
+    if event.kind == "bits_effect" then
+        bitsEffects.handle(event.fields and event.fields.effect)
+        return
+    end
+
     if eventSettingsCache == nil then
         return
     end

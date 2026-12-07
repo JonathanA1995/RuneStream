@@ -185,6 +185,8 @@ pub struct AppState {
     pub item_names: DashMap<u32, Option<String>>,
 
     pub extension_settings: DashMap<String, serde_json::Value>,
+    pub bits_cooldowns: DashMap<String, i64>,
+    pub used_bits_transactions: DashMap<String, ()>,
 }
 
 impl AppState {
@@ -208,6 +210,8 @@ impl AppState {
             loadouts: DashMap::new(),
             item_names: DashMap::new(),
             extension_settings: DashMap::new(),
+            bits_cooldowns: DashMap::new(),
+            used_bits_transactions: DashMap::new(),
         }))
     }
 

@@ -117,7 +117,8 @@
         if (u.indexOf("/ext/bits/status") !== -1) { return json({ paused: false, cooldowns: cooldowns }); }
         if (u.indexOf("/ext/bits/redeem") !== -1) {
             var conf = window.RuneStreamSettings.parse(readConfig() && readConfig().content);
-            var id = lastSku ? lastSku.split("_")[0] : null;
+            var cut = lastSku ? lastSku.lastIndexOf("_") : -1;
+            var id = cut > 0 ? lastSku.slice(0, cut) : null;
             if (id && conf.bits.rewards[id]) {
                 cooldowns[id] = Date.now() + conf.bits.rewards[id].cooldown * 1000;
             }

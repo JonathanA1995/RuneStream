@@ -394,6 +394,25 @@ async fn ext_broadcaster_settings_post(
     Ok(StatusCode::OK)
 }
 
+fn bits_cooldowns_json(state: &AppState, channel_id: &str) -> serde_json::Value {
+    let now = chrono::Utc::now().timestamp();
+    let rewards = state
+        .extension_settings
+        .get(channel_id)
+        .and_then(|settings| settings.get("bits")?.get("rewards")?.as_object().cloned())
+        .unwrap_or_default();
+
+    let mut out = serde_json::Map::new();
+    for (effect_id, reward) in rewards {
+        let cooldown_secs = reward.get("cooldown").and_then(|v| v.as_i64()).unwrap_or(0);
+        let key = format!("{channel_id}:{effect_id}");
+        let last_used = state.bits_cooldowns.get(&key).map(|v| *v).unwrap_or(0);
+        let remaining = (last_used + cooldown_secs - now).max(0);
+        out.insert(effect_id, serde_json::json!(remaining));
+    }
+    serde_json::Value::Object(out)
+}
+
 #[derive(Serialize)]
 struct BitsStatusResponse {
     paused: bool,
@@ -414,15 +433,16 @@ async fn ext_bits_status(
 
     Ok(Json(BitsStatusResponse {
         paused,
-        cooldowns: serde_json::json!({}),
+        cooldowns: bits_cooldowns_json(&state, &claims.channel_id),
     }))
 }
 
 #[derive(Deserialize)]
 struct BitsRedeemRequest {
     #[serde(rename = "transactionReceipt")]
-    #[allow(dead_code)]
     transaction_receipt: String,
+    #[serde(default, rename = "displayName")]
+    display_name: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -434,14 +454,78 @@ struct BitsRedeemResponse {
 async fn ext_bits_redeem(
     State(state): State<Arc<AppState>>,
     headers: HeaderMap,
-    Json(_body): Json<BitsRedeemRequest>,
+    Json(body): Json<BitsRedeemRequest>,
 ) -> Result<Json<BitsRedeemResponse>, StatusCode> {
     let claims = require_extension_jwt(&state, &headers)?;
-    tracing::info!(channel_id = %claims.channel_id, "bits redeem received (not yet wired to an in-game effect)");
+
+    let Some(auth) = state.token_store.get_by_broadcaster_id(&claims.channel_id) else {
+        tracing::warn!(channel_id = %claims.channel_id, "bits redeem: no paired streamer for this channel_id");
+        return Err(StatusCode::NOT_FOUND);
+    };
+
+    if state.twitch_extension_secret.is_empty() {
+        tracing::warn!("bits redeem: TWITCH_EXTENSION_SECRET is not configured");
+        return Err(StatusCode::SERVICE_UNAVAILABLE);
+    }
+    let receipt = match twitch::ext_jwt::verify_bits_receipt(&body.transaction_receipt, &state.twitch_extension_secret) {
+        Ok(receipt) => receipt,
+        Err(err) => {
+            tracing::warn!(%err, channel_id = %claims.channel_id, "bits redeem: receipt verification failed");
+            return Err(StatusCode::UNAUTHORIZED);
+        }
+    };
+
+    let cooldowns = bits_cooldowns_json(&state, &claims.channel_id);
+
+    if state.used_bits_transactions.insert(receipt.transaction_id.clone(), ()).is_some() {
+        tracing::info!(transaction_id = %receipt.transaction_id, "bits redeem: duplicate transaction, skipping");
+        return Ok(Json(BitsRedeemResponse { ok: true, cooldowns }));
+    }
+
+    let Some((effect_id, _price)) = receipt.product.sku.rsplit_once('_') else {
+        tracing::warn!(sku = %receipt.product.sku, "bits redeem: sku has no underscore to split effect/price");
+        return Err(StatusCode::BAD_REQUEST);
+    };
+
+    let settings = state.extension_settings.get(&claims.channel_id);
+    let paused = settings
+        .as_ref()
+        .and_then(|s| s.get("bits")?.get("paused")?.as_bool())
+        .unwrap_or(false);
+    let reward = settings
+        .as_ref()
+        .and_then(|s| s.get("bits")?.get("rewards")?.get(effect_id)?.as_object().cloned());
+    let enabled = reward
+        .as_ref()
+        .and_then(|r| r.get("on")?.as_bool())
+        .unwrap_or(false);
+    let cooldown_secs = reward
+        .as_ref()
+        .and_then(|r| r.get("cooldown")?.as_i64())
+        .unwrap_or(0);
+
+    let cooldown_key = format!("{}:{effect_id}", claims.channel_id);
+    let now = chrono::Utc::now().timestamp();
+    let last_used = state.bits_cooldowns.get(&cooldown_key).map(|v| *v).unwrap_or(0);
+    let on_cooldown = now - last_used < cooldown_secs;
+
+    if !paused && enabled && !on_cooldown {
+        state.bits_cooldowns.insert(cooldown_key, now);
+        let buffer = state.get_or_create_event_buffer(&auth.broadcaster_login);
+        buffer.lock().await.push(
+            TwitchEventKind::BitsEffect,
+            body.display_name,
+            serde_json::json!({
+                "effect": effect_id,
+                "sku": receipt.product.sku,
+                "bits": receipt.product.cost.amount,
+            }),
+        );
+    }
 
     Ok(Json(BitsRedeemResponse {
         ok: true,
-        cooldowns: serde_json::json!({}),
+        cooldowns: bits_cooldowns_json(&state, &claims.channel_id),
     }))
 }
 
