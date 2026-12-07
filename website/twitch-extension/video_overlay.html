@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>RuneStream</title>
+    <link rel="stylesheet" href="overlay.css" />
+</head>
+<body>
+    <div id="root"></div>
+
+    <!-- Twitch requires extensions to load its helper from this exact URL. -->
+    <script src="https://extension-files.twitch.tv/helper/v1/twitch-ext.min.js"></script>
+    <script src="shared/items.js"></script>
+    <script src="shared/skills.js"></script>
+    <script src="settings.js"></script>
+    <script type="module" src="/src/overlay/main.jsx"></script>
+</body>
+</html>

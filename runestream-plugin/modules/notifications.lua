@@ -5,7 +5,7 @@ local api = require("core/api")
 local overhead = require("modules/overhead")
 
 local TICKS_PER_SECOND = 50
-local POLL_INTERVAL_TICKS = TICKS_PER_SECOND * 3
+local POLL_INTERVAL_TICKS = TICKS_PER_SECOND * 1
 local SETTINGS_REFRESH_INTERVAL_TICKS = TICKS_PER_SECOND * 30
 
 local tickCounter = 0
@@ -28,7 +28,7 @@ end
 
 local function resolveTemplate(template, event)
     local text = template:gsub("{viewerName}", event.viewer_name or "")
-    text = text:gsub("{fields%.([%w%.]+)}", function(path)
+    text = text:gsub("{fields%.([%w%._]+)}", function(path)
         local value = resolveField(event.fields, path)
         if value == nil then
             return ""
@@ -127,12 +127,7 @@ function M.tick()
 
         if cursor ~= nil and data.events ~= nil then
             for _, event in ipairs(data.events) do
-                local ok, err = pcall(dispatch, event)
-                if not ok then
-                    pcall(function()
-                        PersistentDB:SetString("debug.lastError.notificationDispatch", tostring(err))
-                    end)
-                end
+                pcall(dispatch, event)
             end
         end
         cursor = data.next_cursor

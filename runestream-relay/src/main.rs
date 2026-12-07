@@ -32,7 +32,20 @@ async fn run_token_refresh_loop(state: std::sync::Arc<AppState>) {
     }
 }
 
-async fn build_self_signed_tls_config() -> anyhow::Result<RustlsConfig> {
+async fn build_tls_config() -> anyhow::Result<RustlsConfig> {
+    let cert_path = std::env::var("TLS_CERT_PATH").unwrap_or_else(|_| "../certs/localhost.pem".to_string());
+    let key_path = std::env::var("TLS_KEY_PATH").unwrap_or_else(|_| "../certs/localhost-key.pem".to_string());
+
+    if std::path::Path::new(&cert_path).exists() && std::path::Path::new(&key_path).exists() {
+        tracing::info!(cert_path, key_path, "using persistent TLS certificate");
+        return Ok(RustlsConfig::from_pem_file(&cert_path, &key_path).await?);
+    }
+
+    tracing::warn!(
+        cert_path,
+        key_path,
+        "no persistent TLS certificate found, generating an untrusted self-signed one for this run"
+    );
     let rcgen::CertifiedKey { cert, key_pair } =
         rcgen::generate_simple_self_signed(vec!["localhost".to_string()])?;
     let cert_der = cert.der().to_vec();
@@ -72,7 +85,7 @@ async fn main() -> anyhow::Result<()> {
     }
 
     let https_port = std::env::var("OAUTH_CALLBACK_PORT").unwrap_or_else(|_| "8443".to_string());
-    let tls_config = build_self_signed_tls_config().await?;
+    let tls_config = build_tls_config().await?;
     let https_ipv4_addr: std::net::SocketAddr = format!("0.0.0.0:{https_port}").parse()?;
     let https_ipv6_addr: std::net::SocketAddr = format!("[::]:{https_port}").parse()?;
 

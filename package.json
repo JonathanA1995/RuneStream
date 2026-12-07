@@ -1,0 +1,8 @@
+{
+  "name": "runestream",
+  "private": true,
+  "workspaces": [
+    "website",
+    "website/twitch-extension"
+  ]
+}

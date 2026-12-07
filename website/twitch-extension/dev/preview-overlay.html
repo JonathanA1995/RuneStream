@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>[Dev] RuneStream</title>
+    <link rel="stylesheet" href="../overlay.css" />
+</head>
+<body style="margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#0e0e10;pointer-events:auto">
+    <div style="position:relative;width:960px;height:540px;overflow:hidden;border:1px solid #333;background:radial-gradient(120% 90% at 70% 40%,#2f3b2a 0%,#1f2a24 45%,#141a18 100%)">
+        <div id="root"></div>
+    </div>
+
+    <!-- DEV preview: the mock replaces Twitch's helper. -->
+    <script>window.RUNESTREAM_DEV_ROLE = "viewer"; window.RUNESTREAM_DEV_MOCK_API = true; window.RUNESTREAM_SPRITES_BASE = "../sprites/"; window.RUNESTREAM_DEV_TOOLS = true; // set to false to use your real backend</script>
+    <script src="dev-secret.local.js" onerror="void 0"></script>
+    <script src="sample-data.js"></script>
+    <script src="mock-twitch.js"></script>
+    <script src="../shared/items.js"></script>
+    <script src="../shared/skills.js"></script>
+    <script src="../settings.js"></script>
+    <script type="module" src="/src/overlay/main.jsx"></script>
+</body>
+</html>

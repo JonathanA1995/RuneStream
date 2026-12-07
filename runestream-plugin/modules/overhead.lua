@@ -13,7 +13,7 @@ function M.show(text, durationTicks)
         t:SetSize(220, 32, 0, 0)
         t.content = text
         t.font = id.Font.MUSEO_SANS_11PT_REGULAR
-        t.rgba = 0xFFFFFFFF
+        t.rgba = 0xFFFF00FF
         t.isShadowed = true
         t.alignHorizontal = ui.AlignMode.CENTRE
         t.alignVertical = ui.AlignMode.CENTRE
@@ -22,9 +22,6 @@ function M.show(text, durationTicks)
         return t
     end)
     if not ok or textObj == nil then
-        pcall(function()
-            PersistentDB:SetString("debug.lastError.overheadShow", tostring(textObj))
-        end)
         return
     end
     active[#active + 1] = { text = textObj, ticksLeft = durationTicks or DEFAULT_DURATION_TICKS }
@@ -35,7 +32,7 @@ function M.tick()
         return
     end
 
-    local ok, err = pcall(function()
+    pcall(function()
         local position = Player.GetEntity().position
         for i = #active, 1, -1 do
             local entry = active[i]
@@ -55,11 +52,6 @@ function M.tick()
             end
         end
     end)
-    if not ok then
-        pcall(function()
-            PersistentDB:SetString("debug.lastError.overheadTick", tostring(err))
-        end)
-    end
 end
 
 function M.init() end

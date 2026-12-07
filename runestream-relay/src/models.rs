@@ -136,10 +136,18 @@ pub struct QuestEntry {
 pub struct LoadoutSnapshot {
     pub display_name: String,
     pub weight_kg: f64,
+    #[serde(default)]
+    pub money_pouch: i64,
     pub inventory: Vec<ItemStack>,
     pub equipment: Vec<ItemStack>,
     pub skills: Vec<SkillEntry>,
+    #[serde(default)]
+    pub combat_level: i64,
+    #[serde(default)]
+    pub quest_points: i64,
     pub quests: Vec<QuestEntry>,
+    #[serde(default)]
+    pub quests_total: i64,
     pub updated_at: i64,
 }
 
@@ -236,9 +244,9 @@ pub fn default_event_settings() -> EventSettingsMap {
                 kind.to_string(),
                 EventTypeSettings {
                     enabled: *enabled,
-                    toast: true,
+                    toast: false,
                     chatbox: true,
-                    overhead: false,
+                    overhead: true,
                     twitch_chat: false,
                     template: template.to_string(),
                 },

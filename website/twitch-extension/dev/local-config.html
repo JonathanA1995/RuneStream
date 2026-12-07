@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>[Local] RuneStream settings</title>
+    <link rel="stylesheet" href="../config.css" />
+</head>
+<body>
+    <div id="root"></div>
+
+    <!-- LOCAL preview: real relay for /ext/broadcaster/*, /ext/bits/*, etc. - only
+         window.Twitch.ext (auth) is faked, since there's no real Twitch page here. Needs
+         dev/dev-secret.local.js (copy dev-secret.local.example.js) with a DEV_EXTENSION_SECRET
+         matching the relay's TWITCH_EXTENSION_SECRET, and a real CHANNEL_ID. -->
+    <script>window.RUNESTREAM_DEV_ROLE = "broadcaster"; window.RUNESTREAM_DEV_MOCK_API = false; window.RUNESTREAM_SPRITES_BASE = "../sprites/";</script>
+    <script src="dev-secret.local.js" onerror="void 0"></script>
+    <script src="sample-data.js"></script>
+    <script src="mock-twitch.js"></script>
+    <script src="../settings.js"></script>
+    <script type="module" src="/src/config/main.jsx"></script>
+</body>
+</html>

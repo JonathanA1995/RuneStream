@@ -1,1 +1,4 @@
 .idea/
+# Local HTTPS cert/key from mkcert (see certs/README.md). Never commit a private key.
+certs/*.pem
+node_modules/

@@ -8,6 +8,11 @@ local BORDERLESS_CHAT_KEY = "runestream.borderlessChat"
 local DEFAULTS_SEEDED_KEY = "runestream.defaultsSeeded"
 local TWITCH_PLUGIN_TOKEN_KEY = "runestream.twitchPluginToken"
 local TWITCH_CONNECTED_LOGIN_KEY = "runestream.twitchConnectedLogin"
+local STREAMER_LIVE_KEY = "runestream.streamerLive"
+local HIDE_WORLD_KEY = "runestream.hideWorld"
+local HIDE_GROUP_INFO_KEY = "runestream.hideGroupInfo"
+
+local streamerLiveOverride = nil
 
 local function channelsKey(platform)
     return CHANNELS_KEY_PREFIX .. platform
@@ -150,6 +155,42 @@ end
 function M.clearTwitchConnection()
     PersistentDB:SetString(TWITCH_CONNECTED_LOGIN_KEY, "")
     PersistentDB:SetString(TWITCH_PLUGIN_TOKEN_KEY, "")
+    M.setStreamerLive(false)
+end
+
+function M.streamerLive()
+    if streamerLiveOverride ~= nil then
+        return streamerLiveOverride
+    end
+    return PersistentDB:GetBool(STREAMER_LIVE_KEY) == true
+end
+
+function M.setStreamerLive(value)
+    PersistentDB:SetBool(STREAMER_LIVE_KEY, value == true)
+end
+
+function M.streamerLiveOverride()
+    return streamerLiveOverride
+end
+
+function M.setStreamerLiveOverride(value)
+    streamerLiveOverride = value
+end
+
+function M.hideWorld()
+    return PersistentDB:GetBool(HIDE_WORLD_KEY) == true
+end
+
+function M.setHideWorld(value)
+    PersistentDB:SetBool(HIDE_WORLD_KEY, value == true)
+end
+
+function M.hideGroupInfo()
+    return PersistentDB:GetBool(HIDE_GROUP_INFO_KEY) == true
+end
+
+function M.setHideGroupInfo(value)
+    PersistentDB:SetBool(HIDE_GROUP_INFO_KEY, value == true)
 end
 
 return M

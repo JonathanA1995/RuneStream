@@ -7,13 +7,13 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::{Html, IntoResponse, Redirect};
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use tower_http::cors::CorsLayer;
 
 use crate::models::{
     event_settings_with_defaults, ChannelRef, CheckRequest, CheckResponse, CheckResponseEntry,
     ChatQuery, ChatResponse, EventSettingsMap, EventsResponse, ItemNameResponse,
-    JagexCatalogueDetailResponse, LoadoutSnapshot, Platform, SendChatRequest,
+    JagexCatalogueDetailResponse, LoadoutSnapshot, Platform, SendChatRequest, TwitchEventKind,
 };
 use crate::state::{AppState, ChannelState};
 use crate::twitch::oauth::{self, PairingStatus};
@@ -36,6 +36,11 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/events/send-chat", post(send_chat))
         .route("/settings", get(plugin_settings))
         .route("/ext/settings", get(ext_settings_get).post(ext_settings_post))
+        .route("/ext/broadcaster/connection", get(ext_broadcaster_connection))
+        .route("/ext/broadcaster/settings", post(ext_broadcaster_settings_post))
+        .route("/ext/bits/status", get(ext_bits_status))
+        .route("/ext/bits/redeem", post(ext_bits_redeem))
+        .route("/ext/events/inject", post(ext_events_inject))
         .route("/item-name", get(item_name))
         .layer(CorsLayer::permissive())
         .with_state(state)
@@ -263,19 +268,24 @@ async fn loadout_push(
     StatusCode::OK
 }
 
+fn require_extension_jwt(
+    state: &AppState,
+    headers: &HeaderMap,
+) -> Result<twitch::ext_jwt::ExtensionClaims, StatusCode> {
+    let token = bearer_token(headers).ok_or(StatusCode::UNAUTHORIZED)?;
+    if state.twitch_extension_secret.is_empty() {
+        tracing::warn!("TWITCH_EXTENSION_SECRET is not configured, rejecting extension request");
+        return Err(StatusCode::SERVICE_UNAVAILABLE);
+    }
+    twitch::ext_jwt::verify_extension_jwt(token, &state.twitch_extension_secret)
+        .map_err(|_| StatusCode::UNAUTHORIZED)
+}
+
 async fn ext_loadout(
     State(state): State<Arc<AppState>>,
     headers: HeaderMap,
 ) -> Result<Json<LoadoutSnapshot>, StatusCode> {
-    let Some(token) = bearer_token(&headers) else {
-        return Err(StatusCode::UNAUTHORIZED);
-    };
-    if state.twitch_extension_secret.is_empty() {
-        tracing::warn!("TWITCH_EXTENSION_SECRET is not configured, rejecting /ext/loadout");
-        return Err(StatusCode::SERVICE_UNAVAILABLE);
-    }
-    let claims = twitch::ext_jwt::verify_extension_jwt(token, &state.twitch_extension_secret)
-        .map_err(|_| StatusCode::UNAUTHORIZED)?;
+    let claims = require_extension_jwt(&state, &headers)?;
 
     state
         .loadouts
@@ -303,13 +313,7 @@ fn require_broadcaster_jwt(
     state: &AppState,
     headers: &HeaderMap,
 ) -> Result<twitch::ext_jwt::ExtensionClaims, StatusCode> {
-    let token = bearer_token(headers).ok_or(StatusCode::UNAUTHORIZED)?;
-    if state.twitch_extension_secret.is_empty() {
-        tracing::warn!("TWITCH_EXTENSION_SECRET is not configured, rejecting /ext/settings");
-        return Err(StatusCode::SERVICE_UNAVAILABLE);
-    }
-    let claims = twitch::ext_jwt::verify_extension_jwt(token, &state.twitch_extension_secret)
-        .map_err(|_| StatusCode::UNAUTHORIZED)?;
+    let claims = require_extension_jwt(state, headers)?;
     if claims.role.as_deref() != Some("broadcaster") {
         return Err(StatusCode::FORBIDDEN);
     }
@@ -349,12 +353,135 @@ async fn ext_settings_post(
     Ok(StatusCode::OK)
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct BroadcasterConnectionResponse {
+    connected: bool,
+    last_seen_seconds: Option<i64>,
+    character_name: Option<String>,
+}
+
+async fn ext_broadcaster_connection(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+) -> Result<Json<BroadcasterConnectionResponse>, StatusCode> {
+    let claims = require_broadcaster_jwt(&state, &headers)?;
+
+    let connected = state
+        .token_store
+        .get_by_broadcaster_id(&claims.channel_id)
+        .is_some();
+    let loadout = state.loadouts.get(&claims.channel_id);
+    let last_seen_seconds = loadout
+        .as_ref()
+        .map(|entry| (chrono::Utc::now().timestamp() - entry.updated_at).max(0));
+    let character_name = loadout.map(|entry| entry.display_name.clone());
+
+    Ok(Json(BroadcasterConnectionResponse {
+        connected,
+        last_seen_seconds,
+        character_name,
+    }))
+}
+
+async fn ext_broadcaster_settings_post(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(settings): Json<serde_json::Value>,
+) -> Result<StatusCode, StatusCode> {
+    let claims = require_broadcaster_jwt(&state, &headers)?;
+    state.extension_settings.insert(claims.channel_id, settings);
+    Ok(StatusCode::OK)
+}
+
+#[derive(Serialize)]
+struct BitsStatusResponse {
+    paused: bool,
+    cooldowns: serde_json::Value,
+}
+
+async fn ext_bits_status(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+) -> Result<Json<BitsStatusResponse>, StatusCode> {
+    let claims = require_extension_jwt(&state, &headers)?;
+
+    let paused = state
+        .extension_settings
+        .get(&claims.channel_id)
+        .and_then(|settings| settings.get("bits")?.get("paused")?.as_bool())
+        .unwrap_or(false);
+
+    Ok(Json(BitsStatusResponse {
+        paused,
+        cooldowns: serde_json::json!({}),
+    }))
+}
+
+#[derive(Deserialize)]
+struct BitsRedeemRequest {
+    #[serde(rename = "transactionReceipt")]
+    #[allow(dead_code)]
+    transaction_receipt: String,
+}
+
+#[derive(Serialize)]
+struct BitsRedeemResponse {
+    ok: bool,
+    cooldowns: serde_json::Value,
+}
+
+async fn ext_bits_redeem(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(_body): Json<BitsRedeemRequest>,
+) -> Result<Json<BitsRedeemResponse>, StatusCode> {
+    let claims = require_extension_jwt(&state, &headers)?;
+    tracing::info!(channel_id = %claims.channel_id, "bits redeem received (not yet wired to an in-game effect)");
+
+    Ok(Json(BitsRedeemResponse {
+        ok: true,
+        cooldowns: serde_json::json!({}),
+    }))
+}
+
+#[derive(Deserialize)]
+struct EventInjectRequest {
+    kind: String,
+    #[serde(default, rename = "viewerName")]
+    viewer_name: Option<String>,
+    #[serde(default)]
+    fields: serde_json::Value,
+}
+
+async fn ext_events_inject(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(req): Json<EventInjectRequest>,
+) -> Result<StatusCode, StatusCode> {
+    if std::env::var("DEV_ALLOW_EVENT_INJECT").ok().as_deref() != Some("true") {
+        return Err(StatusCode::NOT_FOUND);
+    }
+
+    let claims = require_extension_jwt(&state, &headers)?;
+
+    let Some(auth) = state.token_store.get_by_broadcaster_id(&claims.channel_id) else {
+        return Err(StatusCode::NOT_FOUND);
+    };
+
+    let kind: TwitchEventKind = serde_json::from_value(serde_json::Value::String(req.kind))
+        .map_err(|_| StatusCode::BAD_REQUEST)?;
+
+    let buffer = state.get_or_create_event_buffer(&auth.broadcaster_login);
+    buffer.lock().await.push(kind, req.viewer_name, req.fields);
+
+    Ok(StatusCode::OK)
+}
+
 #[derive(Deserialize)]
 struct EventsPollQuery {
     channel: String,
-    // Missing entirely (not just absent/0) means "start from now, don't
-    // replay a backlog" - distinct from `since=0` which would mean
-    // "everything buffered so far".
+
     since: Option<u64>,
 }
 
@@ -426,7 +553,6 @@ struct ItemNameQuery {
     id: u32,
 }
 
-// Proxies Jagex's catalogue API since it sends no CORS headers.
 async fn item_name(
     State(state): State<Arc<AppState>>,
     Query(q): Query<ItemNameQuery>,

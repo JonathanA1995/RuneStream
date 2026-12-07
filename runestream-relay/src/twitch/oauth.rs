@@ -68,9 +68,6 @@ pub fn relay_base_url() -> String {
     std::env::var("RELAY_PUBLIC_BASE_URL").unwrap_or_else(|_| "http://localhost:8080".to_string())
 }
 
-// Twitch requires redirect_uri to be https even for localhost; the plugin's
-// sandboxed HTTPRequest can't validate a self-signed cert, so only this one
-// callback runs on its own https listener while everything else stays http.
 pub fn oauth_callback_base_url() -> String {
     std::env::var("OAUTH_CALLBACK_BASE_URL")
         .unwrap_or_else(|_| "https://localhost:8443".to_string())

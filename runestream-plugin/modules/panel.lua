@@ -142,6 +142,14 @@ local draftText = ""
 local editorError
 local openChatKey
 
+local streamerPaneOpen = false
+local streamerConnecting = false
+local streamerPairingCode
+local streamerPairingUri
+local streamerPairingError
+local streamerPairingPollIntervalTicks = TICKS_PER_SECOND * 3
+local streamerNextPairingPollTick = 0
+
 local liveStatus = {}
 local addedLiveCheckSlots = {}
 local chatMessages = {}
@@ -238,11 +246,6 @@ local function checkAddedChannel(platform, channel)
         slot.release()
         addedLiveCheckSlots[channelKey] = nil
         if not result.ok then
-            pcall(
-                function()
-                    PersistentDB:SetString("debug.addedChannelCheck", tostring(result.message))
-                end
-            )
             buildStreamers()
             return
         end
@@ -886,7 +889,6 @@ local function addChatFrameSprite(parent, spriteID, x, y, width, height, xAnchor
 end
 
 local function styleChatFrame(window)
-    -- Temporary local copy of the borderless Frame shell styling until PrettyUI.Frame ships.
     local decorations = {
         "background",
         "leftBorder",
@@ -982,8 +984,6 @@ local function openChatWindow(item, debugMode)
     })
     styleChatFrame(chatWindow)
 
-    -- Keep the scroll area just inside the silver frame instead of Window's
-    -- normal 8px content inset.
     if chatWindow._scroll and chatWindow._scroll.root then
         chatWindow._scroll.root:SetPos(2, 32)
         chatWindow._scroll.root:SetSize(-4, -34, 1, 1)
@@ -1148,14 +1148,6 @@ pollLiveStatus = function()
     liveCheckSlot.hold(api.check(toCheck, function(result, list)
         liveCheckSlot.release()
         if not result.ok then
-            pcall(
-                function()
-                    PersistentDB:SetString(
-                        "debug.poll.heartbeat",
-                        "tick=" .. tostring(tickCounter) .. " FAILED: " .. tostring(result.message)
-                    )
-                end
-            )
             return
         end
 
@@ -1165,6 +1157,7 @@ pollLiveStatus = function()
             local isLive = entry.is_live == true
             local previous = liveStatus[k]
             local wentLive = (previous == nil or previous.isLive ~= true) and isLive
+            local wentOffline = previous ~= nil and previous.isLive == true and not isLive
             if previous == nil or previous.isLive ~= isLive or previous.viewerCount ~= entry.viewer_count then
                 changed = true
             end
@@ -1176,23 +1169,10 @@ pollLiveStatus = function()
             if wentLive then
                 fireLiveToast(entry.platform, entry.channel)
             end
+            if wentOffline and openChatKey == k then
+                closeChatWindow()
+            end
         end
-
-        pcall(function()
-            local tk = liveStatus["twitch|thyzok_"]
-            PersistentDB:SetString(
-                "debug.poll.heartbeat",
-                "tick="
-                    .. tostring(tickCounter)
-                    .. " changed="
-                    .. tostring(changed)
-                    .. " thyzok_="
-                    .. (
-                        tk == nil and "nil"
-                        or ("isLive=" .. tostring(tk.isLive) .. " viewers=" .. tostring(tk.viewerCount))
-                    )
-            )
-        end)
 
         if changed then
             buildStreamers()
@@ -1294,37 +1274,6 @@ end
 local function track(component)
     streamersComponents[#streamersComponents + 1] = component
     return component
-end
-
-local panelSizeLog = {}
-local function logPanelSize(label)
-    pcall(function()
-        local parts = { label }
-        if parentComponent ~= nil then
-            parts[#parts + 1] = "parent.h=" .. tostring(parentComponent.height)
-        end
-        if view ~= nil and view.root ~= nil then
-            parts[#parts + 1] = "tabs.root.h=" .. tostring(view.root.height)
-        end
-        if streamersPageRef ~= nil then
-            parts[#parts + 1] = "page.root.h=" .. tostring(streamersPageRef.root and streamersPageRef.root.height)
-            parts[#parts + 1] = "page.contentHeight=" .. tostring(streamersPageRef.contentHeight)
-            local scroll = streamersPageRef._scroll
-            if scroll ~= nil then
-                parts[#parts + 1] = "scroll.height=" .. tostring(scroll.height)
-                parts[#parts + 1] = "scroll.contentHeight=" .. tostring(scroll.contentHeight)
-                parts[#parts + 1] = "scroll.requested=" .. tostring(scroll.requestedContentHeight)
-                parts[#parts + 1] = "scroll.scrollHeight=" .. tostring(scroll.scrollHeight)
-            end
-            parts[#parts + 1] = "entries=" .. tostring(#(streamersPageRef._managedFlowEntries or {}))
-        end
-        parts[#parts + 1] = "streamersComponents=" .. tostring(#streamersComponents)
-        panelSizeLog[#panelSizeLog + 1] = table.concat(parts, " ")
-        while #panelSizeLog > 14 do
-            table.remove(panelSizeLog, 1)
-        end
-        PersistentDB:SetString("debug.panelSize", table.concat(panelSizeLog, "\n"))
-    end)
 end
 
 local function clearStreamers()
@@ -1592,6 +1541,376 @@ local function leaveChannelEditor()
     buildStreamers()
 end
 
+local function openStreamerPane()
+    streamerPaneOpen = true
+    streamerPairingError = nil
+    buildStreamers()
+end
+
+local function closeStreamerPane()
+    streamerPaneOpen = false
+    buildStreamers()
+end
+
+local function startStreamerConnect()
+    streamerConnecting = true
+    streamerPairingError = nil
+    streamerPairingCode = nil
+    streamerPairingUri = nil
+    api.pairStart(function(result, data)
+        if not result.ok or data == nil then
+            streamerConnecting = false
+            streamerPairingError = "Could not reach the relay."
+            buildStreamers()
+            return
+        end
+        streamerPairingCode = data.code
+        streamerPairingUri = data.verification_uri
+        streamerPairingPollIntervalTicks = math.max(50, (data.poll_interval or 3) * TICKS_PER_SECOND)
+        streamerNextPairingPollTick = tickCounter + streamerPairingPollIntervalTicks
+        buildStreamers()
+    end)
+    buildStreamers()
+end
+
+local function pollStreamerPairing()
+    if streamerPairingCode == nil then
+        return
+    end
+    local code = streamerPairingCode
+    api.pairStatus(code, function(result, data)
+        if streamerPairingCode ~= code then
+            return
+        end
+        if not result.ok or data == nil then
+            return
+        end
+        if data.status == "completed" then
+            settings.setTwitchConnection(data.broadcasterLogin, data.pluginToken)
+            streamerConnecting = false
+            streamerPairingCode = nil
+            streamerPairingUri = nil
+            buildStreamers()
+        elseif data.status == "expired" or data.status == "error" then
+            streamerConnecting = false
+            streamerPairingCode = nil
+            streamerPairingUri = nil
+            streamerPairingError = data.error or "The connection attempt expired. Try again."
+            buildStreamers()
+        end
+    end)
+end
+
+local function disconnectStreamer()
+    local token = settings.twitchPluginToken()
+    settings.clearTwitchConnection()
+    buildStreamers()
+    if token ~= nil then
+        api.pairDisconnect(token, function() end)
+    end
+end
+
+local function isGroupIronman()
+    local ok, enabled = pcall(function()
+        return var.VarPlayer.FromID(id.VarPlayer.GROUP_IRONMAN_ENABLED)
+    end)
+    return ok and enabled == 1
+end
+
+local FRIENDS_TITLE_COMPONENTS = {
+    function() return id.Component.TOPLEVEL_V2_PARENT_SUBOVERLAY_FRIENDS__FRIENDS_TITLE end,
+    function() return id.Component.FRIENDS2__FRIENDS_TITLE end,
+}
+
+local function componentText(component)
+    if type(component.text) == "string" then
+        return component.text
+    end
+    if type(component.content) == "string" then
+        return component.content
+    end
+    return nil
+end
+
+local cachedFriendsTitleText = {}
+local CACHED_WORLD_TITLE_KEY_PREFIX = "runestream.cache.worldTitle."
+
+local function getCachedWorldTitle(index)
+    if cachedFriendsTitleText[index] ~= nil then
+        return cachedFriendsTitleText[index]
+    end
+    local ok, value = pcall(function()
+        return PersistentDB:GetString(CACHED_WORLD_TITLE_KEY_PREFIX .. index)
+    end)
+    if ok and type(value) == "string" and value ~= "" then
+        cachedFriendsTitleText[index] = value
+        return value
+    end
+    return nil
+end
+
+local function setCachedWorldTitle(index, text)
+    cachedFriendsTitleText[index] = text
+    pcall(function()
+        PersistentDB:SetString(CACHED_WORLD_TITLE_KEY_PREFIX .. index, text)
+    end)
+end
+
+local function redactWorldNumber()
+    for index, resolve in ipairs(FRIENDS_TITLE_COMPONENTS) do
+        local ok, combined = pcall(resolve)
+        if ok and combined ~= nil then
+            local ok2, component = pcall(function()
+                return ui.Interfaces:GetComponent(combined)
+            end)
+            if ok2 and component ~= nil then
+                local text = componentText(component)
+                if text ~= nil then
+                    local hasWorldNumber = text:find("RuneScape%s*%d+") ~= nil
+                    if hasWorldNumber then
+                        setCachedWorldTitle(index, text)
+                    end
+
+                    if settings.hideWorld() then
+                        if hasWorldNumber then
+                            pcall(function()
+                                component.content = (text:gsub("(RuneScape%s*)%d+", "%1****"))
+                            end)
+                        end
+                    elseif not hasWorldNumber then
+                        local cached = getCachedWorldTitle(index)
+                        if cached ~= nil then
+                            pcall(function()
+                                component.content = cached
+                            end)
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+local function applyStreamerModeRedactions()
+    redactWorldNumber()
+end
+
+local function buildStreamerPane(page, y, bottomReserved)
+    local form = track(page:AddPanel({
+        y = y,
+        x = 0,
+        width = 0,
+        widthAnchor = 1,
+        height = -(y + bottomReserved),
+        heightAnchor = 1,
+        scrollable = true,
+        layout = { startY = 10, paddingLeft = 8, paddingRight = 8, paddingBottom = 76, rowGap = 6 },
+    }))
+
+    local background = ui.Rectangle.new(form.content)
+    background:SetSize(0, 0, 1, 1)
+    background.fill = true
+    background.rgba = COLOUR.subRowBg
+    background.clickthrough = true
+
+    form:AddText({
+        text = "Twitch Connection",
+        height = 20,
+        maxLines = 1,
+        colour = COLOUR.gold,
+        alignHorizontal = ui.AlignMode.CENTRE,
+        x = 0,
+        width = 0,
+        widthAnchor = 1,
+    })
+
+    local login = settings.twitchConnectedLogin()
+
+    if login == nil then
+        if streamerPairingCode ~= nil then
+            form:AddText({
+                text = "Open this link in your browser",
+                height = 16,
+                maxLines = 1,
+                marginTop = 10,
+                alignHorizontal = ui.AlignMode.CENTRE,
+                x = 0,
+                width = 0,
+                widthAnchor = 1,
+            })
+            form:AddText({
+                text = "and approve access to connect:",
+                height = 16,
+                maxLines = 1,
+                alignHorizontal = ui.AlignMode.CENTRE,
+                x = 0,
+                width = 0,
+                widthAnchor = 1,
+            })
+
+            local linkUri = tostring(streamerPairingUri)
+            local linkFieldWidth = math.max(1, currentPageWidth(page) - 32)
+            local linkField
+            linkField = form:AddTextField({
+                text = linkUri,
+                x = -(linkFieldWidth / 2),
+                xAnchor = 0.5,
+                width = linkFieldWidth,
+                height = 26,
+                marginTop = 16,
+                onChange = function(_field, _reason, value)
+                    if value ~= linkUri then
+                        linkField:SetText(linkUri, false)
+                    end
+                end,
+            })
+        elseif streamerConnecting then
+            form:AddText({
+                text = "Connecting...",
+                height = 18,
+                maxLines = 1,
+                marginTop = 10,
+                x = 0,
+                width = 0,
+                widthAnchor = 1,
+            })
+        else
+            if streamerPairingError ~= nil then
+                form:AddText({
+                    text = streamerPairingError,
+                    colour = 0xD9503AFF,
+                    height = 18,
+                    maxLines = 2,
+                    marginTop = 10,
+                    x = 0,
+                    width = 0,
+                    widthAnchor = 1,
+                })
+            end
+
+            local connectWidth = math.max(1, currentPageWidth(page) - 80)
+            local connectButton = form:AddFancyButton("Connect to Twitch", startStreamerConnect, {
+                marginTop = streamerPairingError ~= nil and 6 or 10,
+                x = -(connectWidth / 2),
+                xAnchor = 0.5,
+                width = connectWidth,
+                height = 28,
+                variant = "positive",
+            })
+            connectButton.root:SetWidth(connectWidth)
+
+            local connectIcon = ui.Sprite.new(connectButton.root)
+            connectIcon:SetPos(14, 7, 0, 0)
+            connectIcon:SetSize(14, 14, 0, 0)
+            local twitchRes = resource("twitch_tab_active")
+            if twitchRes then connectIcon.sprite = twitchRes end
+            connectIcon.clickthrough = true
+        end
+    else
+        form:AddText({
+            text = "Connected as " .. login,
+            colour = 0x5FD35AFF,
+            height = 18,
+            maxLines = 1,
+            marginTop = 10,
+            alignHorizontal = ui.AlignMode.CENTRE,
+            x = 0,
+            width = 0,
+            widthAnchor = 1,
+        })
+
+        local live = settings.streamerLive()
+        local override = settings.streamerLiveOverride()
+        form:AddText({
+            text = live and "Live" or "Offline",
+            colour = live and COLOUR.live or COLOUR.textMuted,
+            height = 18,
+            maxLines = 1,
+            marginTop = 6,
+            alignHorizontal = ui.AlignMode.CENTRE,
+            x = 0,
+            width = 0,
+            widthAnchor = 1,
+        })
+
+        form:AddText({
+            text = "Streamer Mode",
+            height = 18,
+            maxLines = 1,
+            colour = COLOUR.gold,
+            marginTop = 14,
+            alignHorizontal = ui.AlignMode.CENTRE,
+            x = 0,
+            width = 0,
+            widthAnchor = 1,
+        })
+
+        form:AddCheckboxButton({
+            { text = "Hide world number", value = "hideWorld", selected = settings.hideWorld() },
+        }, {
+            marginTop = 6,
+            x = 8,
+            width = -16,
+            widthAnchor = 1,
+            onChange = function(_control, _values, _value, selected)
+                settings.setHideWorld(selected)
+            end,
+        })
+
+        if isGroupIronman() then
+            form:AddCheckboxButton({
+                { text = "Hide group info (not available - game doesn't expose it)", value = "hideGroupInfo", selected = settings.hideGroupInfo(), disabled = true },
+            }, {
+                marginTop = 4,
+                x = 8,
+                width = -16,
+                widthAnchor = 1,
+                onChange = function() end,
+            })
+        end
+
+        local pairWidth = math.max(1, currentPageWidth(page) - 16)
+        local pairGap = 8
+        local halfWidth = math.floor((pairWidth - pairGap) / 2)
+
+        form:AddSimpleButton(override ~= nil and "Stop Simulating" or "Simulate Live", function()
+            if override ~= nil then
+                settings.setStreamerLiveOverride(nil)
+                settings.setStreamerLive(false)
+            else
+                settings.setStreamerLiveOverride(true)
+            end
+            buildStreamers()
+        end, {
+            x = -(pairWidth / 2),
+            xAnchor = 0.5,
+            y = -66,
+            yAnchor = 1,
+            width = halfWidth,
+            height = 24,
+        })
+
+        form:AddSimpleButton("Disconnect", disconnectStreamer, {
+            x = -(pairWidth / 2) + halfWidth + pairGap,
+            xAnchor = 0.5,
+            y = -66,
+            yAnchor = 1,
+            width = halfWidth,
+            height = 24,
+        })
+    end
+
+    local backWidth = math.max(1, currentPageWidth(page) - 80)
+    form:AddFancyButton("Back to List", closeStreamerPane, {
+        x = -(backWidth / 2),
+        xAnchor = 0.5,
+        y = -34,
+        yAnchor = 1,
+        width = backWidth,
+        variant = "neutral",
+    })
+end
+
 local function buildChannelEditor(page, y, bottomReserved)
     local form = track(page:AddPanel({
         y = y,
@@ -1742,13 +2061,10 @@ local function buildFooter(page)
 end
 
 local function safeSection(page, label, y, fn)
-    local ok, err = pcall(fn)
+    local ok = pcall(fn)
     if not ok then
-        pcall(function()
-            PersistentDB:SetString("debug.lastError." .. label, tostring(err))
-        end)
         track(page:AddText({
-            text = "[" .. label .. "] see debug.lastError." .. label,
+            text = "[" .. label .. "] failed to render",
             colour = 0xFF6666FF,
             height = 28,
             maxLines = 3,
@@ -1768,6 +2084,13 @@ buildStreamers = function()
     clearStreamers()
     local page = streamersPageRef
 
+    if streamerPaneOpen then
+        safeSection(page, "streamer-pane", 0, function()
+            buildStreamerPane(page, 0, 0)
+        end)
+        return
+    end
+
     safeSection(page, "header", 0, function()
         track(page:AddText({
             text = "Streamers List",
@@ -1777,7 +2100,7 @@ buildStreamers = function()
             colour = COLOUR.textSecondary,
             alignHorizontal = ui.AlignMode.CENTRE,
             x = 0,
-            y = 3,
+            y = 0,
             yAnchor = 0,
             width = 0,
             widthAnchor = 1,
@@ -1798,23 +2121,9 @@ buildStreamers = function()
         end)
         local groupWidth = 13 + 5 + textWidth + 8
         local groupX = math.floor((currentPageWidth(page) - groupWidth) / 2)
-        pcall(
-            function()
-                PersistentDB:SetString(
-                    "debug.headerCentering",
-                    string.format(
-                        "pageWidth=%s textWidth=%s groupWidth=%s groupX=%s",
-                        tostring(currentPageWidth(page)),
-                        tostring(textWidth),
-                        tostring(groupWidth),
-                        tostring(groupX)
-                    )
-                )
-            end
-        )
 
         local logo = ui.Sprite.new(page.content)
-        logo:SetPos(groupX, 19, 0, 0)
+        logo:SetPos(groupX, 15, 0, 0)
         logo:SetSize(13, 13, 0, 0)
         local res4 = resource("logo_mark_header")
         if res4 then logo.sprite = res4 end
@@ -1828,12 +2137,25 @@ buildStreamers = function()
             maxLines = 1,
             colour = COLOUR.gold,
             x = groupX + 13 + 5,
-            y = 18,
+            y = 14,
             xAnchor = 0,
             yAnchor = 0,
             width = textWidth + 8,
             widthAnchor = 0,
         }))
+
+        track(page:AddSimpleButton(
+            resource("icon_streamer_on_256") or id.Sprite.RS3_ICON_TAB_SOCIAL,
+            openStreamerPane,
+            {
+                y = 0,
+                x = -34,
+                xAnchor = 1,
+                height = 28,
+                width = 28,
+                iconSize = 20,
+            }
+        ))
 
         local dark, light = splitterLines(page.content, HEADER_HEIGHT, 0)
         track(dark)
@@ -1892,8 +2214,6 @@ buildStreamers = function()
             end
         end
     end)
-
-    logPanelSize("buildStreamers")
 end
 
 build = function(parent)
@@ -1933,7 +2253,6 @@ build = function(parent)
     buildStreamers()
 
     view = page
-    logPanelSize("build-done")
 end
 
 teardown = function()
@@ -1983,6 +2302,10 @@ function M.init()
 end
 
 function M.tick()
+    if tickCounter % TICKS_PER_SECOND == 0 then
+        applyStreamerModeRedactions()
+    end
+
     if chatWindow ~= nil then
         local widthBucket = math.floor(chatWindow.contentWidth / CHAT_RESIZE_WIDTH_STEP)
         if
@@ -2017,6 +2340,11 @@ function M.tick()
 
     if tickCounter % LIVE_CHECK_INTERVAL_TICKS == 0 then
         pollLiveStatus()
+    end
+
+    if streamerPairingCode ~= nil and tickCounter >= streamerNextPairingPollTick then
+        streamerNextPairingPollTick = tickCounter + streamerPairingPollIntervalTicks
+        pollStreamerPairing()
     end
 
     if tickCounter % CHAT_POLL_INTERVAL_TICKS == 0 then

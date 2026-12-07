@@ -178,11 +178,13 @@ pub struct AppState {
     pub twitch_app_token: Mutex<Option<TwitchAppToken>>,
     pub token_store: Arc<TokenStore>,
     pub pairings: DashMap<String, PairingHandle>,
-    // loadouts is keyed by broadcaster_id, event_buffers by broadcaster_login.
+
     pub loadouts: DashMap<String, LoadoutSnapshot>,
     pub event_buffers: DashMap<String, Arc<Mutex<EventBuffer>>>,
     pub eventsub_cancellations: DashMap<String, CancellationToken>,
     pub item_names: DashMap<u32, Option<String>>,
+
+    pub extension_settings: DashMap<String, serde_json::Value>,
 }
 
 impl AppState {
@@ -205,6 +207,7 @@ impl AppState {
             eventsub_cancellations: DashMap::new(),
             loadouts: DashMap::new(),
             item_names: DashMap::new(),
+            extension_settings: DashMap::new(),
         }))
     }
 
