@@ -17,10 +17,14 @@ export default defineConfig({
     server: { https, port: 9443, strictPort: true },
     preview: { https, port: 9443, strictPort: true },
     build: {
+        // Twitch extension review requires submitted JS to be human-readable - the default
+        // esbuild minifier mangles names and strips whitespace, which fails that review bar.
+        minify: false,
         rollupOptions: {
             input: {
                 overlay: path.resolve(import.meta.dirname, "video_overlay.html"),
                 config: path.resolve(import.meta.dirname, "config.html"),
+                mobile: path.resolve(import.meta.dirname, "mobile.html"),
             },
         },
     },
