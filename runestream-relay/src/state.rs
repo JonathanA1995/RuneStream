@@ -11,7 +11,8 @@ use crate::models::{
     ChannelKey, ChatBadge, ChatEmote, ChatMessage, LiveStatus, LoadoutSnapshot, TwitchEvent,
     TwitchEventKind,
 };
-use crate::persist::TokenStore;
+use crate::emote_channels::VerifiedChannels;
+use crate::persist::{EmoteRequestStore, TokenStore};
 use crate::twitch::oauth::PairingHandle;
 
 const CHAT_BUFFER_CAPACITY: usize = 500;
@@ -177,6 +178,9 @@ pub struct AppState {
     pub twitch_extension_secret: String,
     pub twitch_app_token: Mutex<Option<TwitchAppToken>>,
     pub token_store: Arc<TokenStore>,
+    pub emote_request_store: Arc<EmoteRequestStore>,
+    pub internal_job_secret: String,
+    pub verified_channels_cache: Mutex<Option<(Instant, VerifiedChannels)>>,
     pub pairings: DashMap<String, PairingHandle>,
 
     pub loadouts: DashMap<String, LoadoutSnapshot>,
@@ -187,6 +191,9 @@ pub struct AppState {
     pub extension_settings: DashMap<String, serde_json::Value>,
     pub bits_cooldowns: DashMap<String, i64>,
     pub used_bits_transactions: DashMap<String, ()>,
+
+    /// IP -> (hour-long window start, requests so far in that window).
+    pub emote_request_rate_limit: DashMap<String, (i64, u32)>,
 }
 
 impl AppState {
@@ -194,6 +201,9 @@ impl AppState {
         let token_store_path = std::env::var("TOKEN_STORE_PATH")
             .unwrap_or_else(|_| "./data/streamers.json".to_string());
         let token_store = Arc::new(TokenStore::load(token_store_path.into())?);
+        let emote_request_store_path = std::env::var("EMOTE_REQUEST_STORE_PATH")
+            .unwrap_or_else(|_| "./data/emote_requests.json".to_string());
+        let emote_request_store = Arc::new(EmoteRequestStore::load(emote_request_store_path.into())?);
         let http = reqwest::Client::builder()
             .timeout(Duration::from_secs(15))
             .build()?;
@@ -207,6 +217,9 @@ impl AppState {
             twitch_extension_secret: std::env::var("TWITCH_EXTENSION_SECRET").unwrap_or_default(),
             twitch_app_token: Mutex::new(None),
             token_store,
+            emote_request_store,
+            internal_job_secret: std::env::var("INTERNAL_JOB_SECRET").unwrap_or_default(),
+            verified_channels_cache: Mutex::new(None),
             pairings: DashMap::new(),
             event_buffers: DashMap::new(),
             eventsub_cancellations: DashMap::new(),
@@ -215,6 +228,7 @@ impl AppState {
             extension_settings: DashMap::new(),
             bits_cooldowns: DashMap::new(),
             used_bits_transactions: DashMap::new(),
+            emote_request_rate_limit: DashMap::new(),
         }))
     }
 

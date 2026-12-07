@@ -96,6 +96,7 @@ In the GitHub repo, add these under **Settings → Secrets and variables → Act
 | `TWITCH_CLIENT_SECRET` | from the Twitch Developer Console |
 | `TWITCH_EXTENSION_SECRET` | base64, from the Extension's Asset Hosting page once registered |
 | `YOUTUBE_API_KEY` | optional - YouTube features degrade gracefully without it |
+| `INTERNAL_JOB_SECRET` | any random string (e.g. `openssl rand -hex 32`) - shared with the weekly "Open emote request PR" workflow below, nothing else needs it |
 
 After that, every push to `production` deploys automatically - it writes a fresh `.env` from
 these secrets, builds, and restarts. Nothing else (the plugin, the website, dev tooling) is

@@ -6,6 +6,7 @@
     "dev": "vite",
     "build": "vite build",
     "build:live": "vite build --mode live",
+    "build:demo": "vite build --config vite.demo.config.js && node dev/copy-demo-assets.mjs",
     "preview": "vite preview"
   },
   "dependencies": {

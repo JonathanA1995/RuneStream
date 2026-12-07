@@ -140,6 +140,7 @@ html, body {
         4px 32px, 4px 32px,
         128px 128px;
     box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
+    overflow: hidden;
 }
 
 #flyout.wide {
@@ -147,6 +148,7 @@ html, body {
 }
 
 #flyoutBody {
+    flex: 1;
     overflow-y: auto;
     min-height: 0;
     scrollbar-width: thin;
@@ -311,6 +313,7 @@ html, body {
     border: 1px solid #2a2219;
     border-radius: 2px;
     font-size: 12px;
+    min-width: 0;
 }
 
 .skill-icon {

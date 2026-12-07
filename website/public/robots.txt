@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://runestream.net/sitemap.xml

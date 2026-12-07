@@ -114,6 +114,90 @@ fn tmp_path_for(path: &Path) -> PathBuf {
     PathBuf::from(tmp)
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct EmoteRequest {
+    pub platform: crate::models::Platform,
+    pub name: String,
+    pub requested_at: i64,
+}
+
+#[derive(Debug, Default, Serialize, Deserialize)]
+struct EmoteRequestStoreFile {
+    version: u32,
+    requests: HashMap<String, EmoteRequest>,
+}
+
+pub struct EmoteRequestStore {
+    path: PathBuf,
+    inner: RwLock<HashMap<String, EmoteRequest>>,
+}
+
+impl EmoteRequestStore {
+    pub fn load(path: PathBuf) -> anyhow::Result<Self> {
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent)?;
+        }
+
+        let requests = if path.exists() {
+            let raw = fs::read_to_string(&path)?;
+            let file: EmoteRequestStoreFile = serde_json::from_str(&raw)?;
+            file.requests
+        } else {
+            HashMap::new()
+        };
+
+        Ok(Self {
+            path,
+            inner: RwLock::new(requests),
+        })
+    }
+
+    /// Inserts a request keyed by `"{platform}:{normalized_name}"`. Returns `false` without
+    /// touching storage if that key is already pending, so callers can report
+    /// "already_requested" instead of silently bumping `requested_at`.
+    pub fn insert_if_absent(&self, key: String, request: EmoteRequest) -> anyhow::Result<bool> {
+        let mut guard = self.inner.write().unwrap();
+        if guard.contains_key(&key) {
+            return Ok(false);
+        }
+        guard.insert(key, request);
+        self.save(&guard)?;
+        Ok(true)
+    }
+
+    pub fn contains(&self, key: &str) -> bool {
+        self.inner.read().unwrap().contains_key(key)
+    }
+
+    pub fn all(&self) -> Vec<EmoteRequest> {
+        self.inner.read().unwrap().values().cloned().collect()
+    }
+
+    /// Atomically returns every pending request and clears the store, so the caller (the
+    /// weekly GitHub Actions job) can't race a new request arriving between reading and
+    /// clearing - whatever's returned here is exactly what gets cleared.
+    pub fn drain(&self) -> anyhow::Result<Vec<EmoteRequest>> {
+        let mut guard = self.inner.write().unwrap();
+        let drained: Vec<EmoteRequest> = guard.values().cloned().collect();
+        guard.clear();
+        self.save(&guard)?;
+        Ok(drained)
+    }
+
+    fn save(&self, requests: &HashMap<String, EmoteRequest>) -> anyhow::Result<()> {
+        let file = EmoteRequestStoreFile {
+            version: 1,
+            requests: requests.clone(),
+        };
+        let serialized = serde_json::to_string_pretty(&file)?;
+
+        let tmp_path = tmp_path_for(&self.path);
+        fs::write(&tmp_path, serialized)?;
+        fs::rename(&tmp_path, &self.path)?;
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -196,6 +280,47 @@ mod tests {
         let found = store.get_by_plugin_token_hash("hash").expect("should find by hash");
         assert_eq!(found.broadcaster_login, "HashLookup");
         assert!(store.get_by_plugin_token_hash("wrong-hash").is_none());
+
+        let _ = fs::remove_file(&path);
+    }
+
+    fn sample_request(name: &str) -> EmoteRequest {
+        EmoteRequest {
+            platform: crate::models::Platform::Twitch,
+            name: name.to_string(),
+            requested_at: 1000,
+        }
+    }
+
+    #[test]
+    fn emote_request_insert_if_absent_rejects_duplicate_key() {
+        let path = test_path("emote-dup");
+        let _ = fs::remove_file(&path);
+
+        let store = EmoteRequestStore::load(path.clone()).unwrap();
+        assert!(store.insert_if_absent("twitch:ashveil".into(), sample_request("ashveil")).unwrap());
+        assert!(!store.insert_if_absent("twitch:ashveil".into(), sample_request("ashveil")).unwrap());
+        assert_eq!(store.all().len(), 1);
+
+        let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn emote_request_drain_clears_and_survives_restart_as_empty() {
+        let path = test_path("emote-drain");
+        let _ = fs::remove_file(&path);
+
+        let store = EmoteRequestStore::load(path.clone()).unwrap();
+        store.insert_if_absent("twitch:a".into(), sample_request("a")).unwrap();
+        store.insert_if_absent("twitch:b".into(), sample_request("b")).unwrap();
+
+        let drained = store.drain().unwrap();
+        assert_eq!(drained.len(), 2);
+        assert!(store.all().is_empty());
+        drop(store);
+
+        let reloaded = EmoteRequestStore::load(path.clone()).unwrap();
+        assert!(reloaded.all().is_empty());
 
         let _ = fs::remove_file(&path);
     }

@@ -35,7 +35,7 @@ struct ChannelItem {
     id: String,
 }
 
-async fn resolve_channel_id(state: &AppState, channel: &str) -> anyhow::Result<String> {
+pub(crate) async fn resolve_channel_id(state: &AppState, channel: &str) -> anyhow::Result<String> {
     if !channel.starts_with('@') {
         return Ok(channel.to_string());
     }

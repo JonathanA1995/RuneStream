@@ -89,7 +89,8 @@
         }
     });
 
-    window.Twitch = { ext: ext };
+    window.Twitch = window.Twitch || {};
+    window.Twitch.ext = ext;
 
     if (!window.RUNESTREAM_DEV_MOCK_API) {
         return;

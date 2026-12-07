@@ -1,3 +1,4 @@
+mod emote_channels;
 mod models;
 mod persist;
 mod routes;

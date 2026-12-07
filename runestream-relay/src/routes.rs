@@ -43,6 +43,9 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/ext/bits/redeem", post(ext_bits_redeem))
         .route("/ext/events/inject", post(ext_events_inject))
         .route("/item-name", get(item_name))
+        .route("/api/emote-channels", get(emote_channels))
+        .route("/api/emote-requests", post(emote_requests_post))
+        .route("/internal/emote-requests/drain", post(emote_requests_drain))
         .layer(CorsLayer::permissive())
         .with_state(state)
 }
@@ -670,6 +673,163 @@ async fn fetch_item_name(state: &Arc<AppState>, id: u32) -> Option<String> {
     }
     let body: JagexCatalogueDetailResponse = resp.json().await.ok()?;
     Some(body.item.name)
+}
+
+#[derive(Serialize)]
+struct EmoteChannelEntry {
+    name: String,
+    platform: Platform,
+    status: &'static str,
+}
+
+async fn emote_channels(
+    State(state): State<Arc<AppState>>,
+) -> Result<Json<Vec<EmoteChannelEntry>>, StatusCode> {
+    let verified = crate::emote_channels::fetch_verified_channels(&state)
+        .await
+        .map_err(|err| {
+            tracing::warn!(%err, "emote-channels: failed to fetch verified-channels.json");
+            StatusCode::BAD_GATEWAY
+        })?;
+
+    let mut out: Vec<EmoteChannelEntry> = verified
+        .twitch
+        .iter()
+        .map(|name| EmoteChannelEntry { name: name.clone(), platform: Platform::Twitch, status: "added" })
+        .chain(
+            verified
+                .youtube
+                .iter()
+                .map(|name| EmoteChannelEntry { name: name.clone(), platform: Platform::Youtube, status: "added" }),
+        )
+        .collect();
+
+    for request in state.emote_request_store.all() {
+        out.push(EmoteChannelEntry { name: request.name, platform: request.platform, status: "requested" });
+    }
+
+    Ok(Json(out))
+}
+
+#[derive(Deserialize)]
+struct EmoteRequestBody {
+    platform: Platform,
+    name: String,
+}
+
+#[derive(Serialize)]
+struct EmoteRequestResponse {
+    result: &'static str,
+    name: String,
+}
+
+fn client_ip(headers: &HeaderMap) -> String {
+    headers
+        .get("CF-Connecting-IP")
+        .or_else(|| headers.get("X-Forwarded-For"))
+        .and_then(|v| v.to_str().ok())
+        .map(|v| v.split(',').next().unwrap_or(v).trim().to_string())
+        .unwrap_or_else(|| "unknown".to_string())
+}
+
+const EMOTE_REQUEST_RATE_LIMIT: u32 = 5;
+const EMOTE_REQUEST_RATE_WINDOW_SECS: i64 = 3600;
+
+fn rate_limited(state: &AppState, ip: &str) -> bool {
+    let now = chrono::Utc::now().timestamp();
+    let mut entry = state
+        .emote_request_rate_limit
+        .entry(ip.to_string())
+        .or_insert((now, 0));
+    let (window_start, count) = *entry;
+    if now - window_start >= EMOTE_REQUEST_RATE_WINDOW_SECS {
+        *entry = (now, 1);
+        return false;
+    }
+    if count >= EMOTE_REQUEST_RATE_LIMIT {
+        return true;
+    }
+    entry.1 = count + 1;
+    false
+}
+
+async fn emote_requests_post(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(body): Json<EmoteRequestBody>,
+) -> Json<EmoteRequestResponse> {
+    let name = crate::emote_channels::normalize(body.platform, &body.name);
+
+    if name.trim_start_matches('@').is_empty() || name.len() > crate::emote_channels::MAX_NAME_LEN {
+        return Json(EmoteRequestResponse { result: "not_found", name: body.name });
+    }
+
+    if rate_limited(&state, &client_ip(&headers)) {
+        return Json(EmoteRequestResponse { result: "rate_limited", name });
+    }
+
+    let verified = match crate::emote_channels::fetch_verified_channels(&state).await {
+        Ok(v) => v,
+        Err(err) => {
+            tracing::warn!(%err, "emote-requests: failed to fetch verified-channels.json");
+            return Json(EmoteRequestResponse { result: "not_found", name });
+        }
+    };
+    if verified.contains(body.platform, &name) {
+        return Json(EmoteRequestResponse { result: "already_added", name });
+    }
+
+    let key = format!("{}:{}", body.platform, name);
+    if state.emote_request_store.contains(&key) {
+        return Json(EmoteRequestResponse { result: "already_requested", name });
+    }
+
+    let exists = match body.platform {
+        Platform::Twitch => twitch::helix::user_exists(&state, &name).await,
+        Platform::Youtube => youtube::resolve_channel_id(&state, &name).await.map(|_| true),
+    };
+    match exists {
+        Ok(true) => {}
+        Ok(false) => return Json(EmoteRequestResponse { result: "not_found", name }),
+        Err(err) => {
+            tracing::warn!(%err, platform = %body.platform, %name, "emote-requests: existence check failed");
+            return Json(EmoteRequestResponse { result: "not_found", name });
+        }
+    }
+
+    let request = crate::persist::EmoteRequest {
+        platform: body.platform,
+        name: name.clone(),
+        requested_at: chrono::Utc::now().timestamp(),
+    };
+    let inserted = state.emote_request_store.insert_if_absent(key, request).unwrap_or(false);
+    let result = if inserted { "requested" } else { "already_requested" };
+    Json(EmoteRequestResponse { result, name })
+}
+
+/// Called weekly by the "Open emote request PR" GitHub Actions workflow, not by the website.
+/// Draining (read + clear in one step) means a request can never be left stranded in the
+/// store after its batch has already been turned into a PR.
+async fn emote_requests_drain(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+) -> Result<Json<Vec<crate::persist::EmoteRequest>>, StatusCode> {
+    let provided = headers
+        .get("X-Internal-Secret")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("");
+    if state.internal_job_secret.is_empty() || provided != state.internal_job_secret {
+        return Err(StatusCode::UNAUTHORIZED);
+    }
+
+    state
+        .emote_request_store
+        .drain()
+        .map(Json)
+        .map_err(|err| {
+            tracing::error!(%err, "emote-requests drain failed");
+            StatusCode::INTERNAL_SERVER_ERROR
+        })
 }
 
 pub async fn run_sweeper(state: Arc<AppState>) {

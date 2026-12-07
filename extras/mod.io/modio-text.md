@@ -1,6 +1,6 @@
 # RuneStream: mod.io listing text
 
-Copy each part into the matching mod.io field. Gold-bracket placeholders like [contact email] must be filled in before submitting.
+Copy each part into the matching mod.io field.
 
 ---
 
@@ -8,7 +8,7 @@ Copy each part into the matching mod.io field. Gold-bracket placeholders like [c
 RuneStream
 
 ## Summary (164 characters)
-Watch Twitch and YouTube chat inside RS3 and get pinged when streamers go live. Streamers can show their loadout on Twitch, sell Bit events, and add an OBS overlay.
+Watch Twitch and YouTube chat inside RS3 and get pinged when streamers go live. Streamers can show their loadout on Twitch and sell Bit events. OBS overlay coming soon.
 
 ---
 
@@ -21,7 +21,7 @@ Watch Twitch and YouTube chat inside RS3 and get pinged when streamers go live. 
 - Get an in-game alert when a channel goes live
 - Read its chat in a window you can move and resize, without alt-tabbing
 - Chat supports bold, italics, underline, strikethrough, code, spoilers, emotes and badges
-- Streamers can request their channel's emotes and badges on the website
+- Anyone can request a channel's emotes and badges on the website
 
 ### For Twitch streamers: the loadout extension
 Viewers click the stones beside your stream to see your character, updated live as you play:
@@ -34,23 +34,23 @@ Viewers click the stones beside your stream to see your character, updated live 
 
 **Overhead text alerts** make your character say a message when someone follows, subscribes, gifts subs, raids or cheers, with your own wording, for example "Thanks {name} for the raid!".
 
-### For OBS streamers: your own overlay
-The plugin serves your in-game info as a page you add to OBS as a Browser Source. Style it with your own CSS or HTML so it matches your scenes. Works on any platform, YouTube included.
+### Coming soon: your own overlay in OBS
+The plan: the plugin serves your in-game info as a page you add to OBS as a Browser Source, styleable with your own CSS or HTML so it matches your scenes. Not built yet - the Twitch extension above is ready today.
 
 ### Setup
-1. Install RuneStream [describe how players install it in-game].
+1. Install RuneStream from the Plugin Hub.
 2. Add channels in the side panel. That's all you need for chat and alerts.
-3. Streamers: add the RuneStream extension on Twitch, copy the token from its settings page, and paste it into the plugin settings. For OBS, copy the overlay URL from the side panel into a Browser Source.
+3. Streamers: add the RuneStream extension on Twitch, copy the token from its settings page, and paste it into the plugin settings.
 
-Full guide and screenshots: [website URL]
+Full guide and screenshots: https://runestream.net
 
 ---
 
 ### Email
-The contact email address for this plugin is [contact email].
+The contact email address for this plugin is info@runestream.net.
 
 ### Feedback and collaboration
-Feedback for this plugin should be submitted to the plugin's channel in the RuneScape Plugin Portal discord here: [link to Discord channel]. Anyone wishing to collaborate on this plugin should likewise discuss this in that discord channel, or contact the email address given above.
+Feedback for this plugin should be submitted to the plugin's channel in the RuneScape Plugin Portal discord here: https://discord.gg/a28qpfy8ju. Anyone wishing to collaborate on this plugin should likewise discuss this in that discord channel, or contact the email address given above.
 
 ### EULA
 This Plugin uses software licensed by Jagex to the developer under the terms of the Jagex End User Licence Agreement (EULA) found at https://legal.jagex.com/docs/terms/eula (and all terms incorporated into it by reference). The development and any use of the Plugin is at all times subject to the Jagex EULA.
@@ -58,22 +58,17 @@ This Plugin uses software licensed by Jagex to the developer under the terms of 
 ### Permissions
 
 #### HttpAccess
-This plugin requests the HttpAccess permission for [list every URL: Twitch API, YouTube API, your RuneStream server]. This permission is used to check whether followed channels are live and to load their chat. If the streamer features are turned on, it is also used to send the player's character name, worn equipment, inventory, money pouch, skills and quest progress to [RuneStream server URL], where they are shown to the streamer's viewers, and to receive Bit events and overhead text alerts from that server.
-
-#### trackingAccess
-[Remove this section if the plugin doesn't use trackingAccess.] This plugin requests the trackingAccess permission. This permission is used to access a unique identifier for the player so that settings of this plugin are saved on a per-character basis.
-
-#### [Add a section for any other permission the plugin requests, for example one used to show overhead text or play sounds.]
+This plugin requests the HttpAccess permission for the Twitch API, the YouTube API, and RuneStream's own relay server at api.runestream.net. This permission is used to check whether followed channels are live and to load their chat. If the streamer features are turned on, it is also used to send the player's character name, worn equipment, inventory, money pouch, skills and quest progress to api.runestream.net, where they are shown to the streamer's viewers, and to receive Bit events and overhead text alerts from that server.
 
 #### Combine permissions
-HttpAccess is used on its own. trackingAccess information is not involved in http transfer.
+HttpAccess is used on its own.
 
 ### Data Protection
 This plugin uses the following information: the Twitch and YouTube channels the player follows; if the streamer features are on, the player's character name, worn equipment, inventory, money pouch, skills and quest progress; and the token the streamer pastes into the plugin settings.
 
-This information is transmitted to [RuneStream server URL] that is in [the UK, EU, EEA or a country that has full or relevant partial UK adequacy status as specified by http://developer.runescape.com/submission/adequacy.html — if not, use the case 3 wording from the template]. The developer's privacy notice is available at [website URL]/#legal.
+This information is transmitted to api.runestream.net, which is hosted in the United States. The United States is not in the UK, EU or EEA and is not covered by a general UK adequacy regulation, so data sent there doesn't automatically receive the same legal protection it would within the UK, EU or EEA. The developer's privacy notice is available at https://runestream.net/privacy.
 
-This endpoint secures the data by [security methods, e.g. HTTPS only and per-streamer access tokens]. The information can be accessed by [who can access it and how, e.g. the streamer's viewers through the Twitch extension or OBS overlay]. All data rights requests should be submitted to this email address given above.
+This endpoint secures the data with HTTPS only, and per-streamer OAuth tokens that are never exposed to viewers. The information can be accessed by the developer, on the server it runs on, and (via the Twitch extension) by the streamer's own viewers, since that's the whole point of the extension. All data rights requests should be submitted to this email address given above.
 
 Game information is not stored by the plugin between sessions. Plugin settings are stored within the plugin between sessions.
 

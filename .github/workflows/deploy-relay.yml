@@ -15,6 +15,7 @@ jobs:
       TWITCH_CLIENT_SECRET: ${{ secrets.TWITCH_CLIENT_SECRET }}
       YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
       TWITCH_EXTENSION_SECRET: ${{ secrets.TWITCH_EXTENSION_SECRET }}
+      INTERNAL_JOB_SECRET: ${{ secrets.INTERNAL_JOB_SECRET }}
     steps:
       - name: SSH in, write .env, pull, rebuild, restart
         uses: appleboy/ssh-action@v1.2.0
@@ -23,5 +24,5 @@ jobs:
           username: ${{ secrets.DEPLOY_USER }}
           key: ${{ secrets.DEPLOY_SSH_KEY }}
           port: ${{ secrets.DEPLOY_PORT || 22 }}
-          envs: TWITCH_CLIENT_ID,TWITCH_CLIENT_SECRET,YOUTUBE_API_KEY,TWITCH_EXTENSION_SECRET
+          envs: TWITCH_CLIENT_ID,TWITCH_CLIENT_SECRET,YOUTUBE_API_KEY,TWITCH_EXTENSION_SECRET,INTERNAL_JOB_SECRET
           script: bash /opt/runestream/runestream-relay/deploy/deploy.sh

@@ -1,0 +1,70 @@
+name: Open emote request PR
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 7 * * 1"
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  open-pr:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Drain pending requests from the relay
+        env:
+          INTERNAL_JOB_SECRET: ${{ secrets.INTERNAL_JOB_SECRET }}
+        run: |
+          curl -fsS -X POST https://api.runestream.net/internal/emote-requests/drain \
+            -H "X-Internal-Secret: $INTERNAL_JOB_SECRET" \
+            -o pending.json
+          cat pending.json
+
+      - name: Keep a copy in case a later step fails
+        uses: actions/upload-artifact@v4
+        with:
+          name: drained-emote-requests
+          path: pending.json
+          retention-days: 30
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Merge into verified-channels.json
+        id: merge
+        run: |
+          added="$(python extras/icon-generator/scripts/merge_emote_requests.py verified-channels.json pending.json)"
+          echo "added<<EOF" >> "$GITHUB_OUTPUT"
+          echo "$added" >> "$GITHUB_OUTPUT"
+          echo "EOF" >> "$GITHUB_OUTPUT"
+
+      - name: Validate the merged catalog
+        run: |
+          if git diff --quiet -- verified-channels.json; then
+            echo "No new channels this week."
+            exit 0
+          fi
+          python extras/icon-generator/scripts/validate_verified_channels.py verified-channels.json
+
+      - name: Open the pull request
+        uses: peter-evans/create-pull-request@v6
+        with:
+          add-paths: verified-channels.json
+          commit-message: "chore: add requested channels to the verified catalog"
+          branch: emote-requests/weekly
+          title: "Add requested channels to verified-channels.json"
+          body: |
+            Channels requested through the website's "Request emotes" page since the last run:
+
+            ```
+            ${{ steps.merge.outputs.added }}
+            ```
+
+            Merging this triggers the existing Twitch asset-sync workflow to download their
+            avatars, emotes and badges on its next scheduled run.
+          delete-branch: true

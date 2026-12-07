@@ -29,7 +29,7 @@ struct StreamData {
     started_at: chrono::DateTime<chrono::Utc>,
 }
 
-async fn get_app_token(state: &AppState) -> anyhow::Result<String> {
+pub(crate) async fn get_app_token(state: &AppState) -> anyhow::Result<String> {
     let mut guard = state.twitch_app_token.lock().await;
     if let Some(existing) = guard.as_ref() {
         if existing.expires_at > Instant::now() {
@@ -92,6 +92,27 @@ async fn fetch_live_statuses(state: &AppState, logins: &[String]) -> anyhow::Res
             )
         })
         .collect())
+}
+
+#[derive(Deserialize)]
+struct UsersResponse {
+    data: Vec<serde_json::Value>,
+}
+
+pub(crate) async fn user_exists(state: &AppState, login: &str) -> anyhow::Result<bool> {
+    let token = get_app_token(state).await?;
+    let resp: UsersResponse = state
+        .http
+        .get("https://api.twitch.tv/helix/users")
+        .query(&[("login", login)])
+        .header("Client-Id", &state.twitch_client_id)
+        .header("Authorization", format!("Bearer {token}"))
+        .send()
+        .await?
+        .error_for_status()?
+        .json()
+        .await?;
+    Ok(!resp.data.is_empty())
 }
 
 pub async fn run_batched_live_status_poller(state: Arc<AppState>) {
