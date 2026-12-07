@@ -3,6 +3,7 @@ local M = {}
 local settings = require("core/settings")
 local api = require("core/api")
 local request = require("core/request")
+local componentText = require("core/ui_text").componentText
 local twitchAssetIndex = require("modules/twitch_asset_index")
 
 local LAYER_ID = "runestream:panel:layer"
@@ -12,7 +13,7 @@ local GAME_STATE_EVENT_ID = "runestream:panel:game_state"
 local PLATFORMS = { "twitch", "youtube" }
 local PLATFORM_LABEL = { twitch = "Twitch", youtube = "YouTube" }
 
-local TICKS_PER_SECOND = 50
+local TICKS_PER_SECOND = require("core/time").TICKS_PER_SECOND
 local LIVE_CHECK_INTERVAL_TICKS = TICKS_PER_SECOND * 5
 local CHAT_POLL_INTERVAL_TICKS = math.floor(TICKS_PER_SECOND / 4)
 local CHAT_HISTORY_LIMIT = 500
@@ -1096,8 +1097,7 @@ fireLiveToast = function(platform, channel)
     end
 
     local soundEnabled = settings.toastSoundEnabled()
-    local soundSetting = settings.toastSoundID()
-    local soundID = soundSetting ~= "default" and tonumber(soundSetting) or nil
+    local soundID = tonumber(settings.toastSoundID())
     local avatar
     if platform == "twitch" then
         avatar = resourcePath("twitch/channels/" .. channel:lower() .. "/avatar.png")
@@ -1621,16 +1621,6 @@ local FRIENDS_TITLE_COMPONENTS = {
     function() return id.Component.TOPLEVEL_V2_PARENT_SUBOVERLAY_FRIENDS__FRIENDS_TITLE end,
     function() return id.Component.FRIENDS2__FRIENDS_TITLE end,
 }
-
-local function componentText(component)
-    if type(component.text) == "string" then
-        return component.text
-    end
-    if type(component.content) == "string" then
-        return component.content
-    end
-    return nil
-end
 
 local cachedFriendsTitleText = {}
 local CACHED_WORLD_TITLE_KEY_PREFIX = "runestream.cache.worldTitle."

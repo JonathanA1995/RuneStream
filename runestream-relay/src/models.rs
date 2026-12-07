@@ -27,18 +27,6 @@ impl Platform {
     }
 }
 
-impl std::str::FromStr for Platform {
-    type Err = anyhow::Error;
-
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        match s {
-            "twitch" => Ok(Platform::Twitch),
-            "youtube" => Ok(Platform::Youtube),
-            other => Err(anyhow::anyhow!("unknown platform: {other}")),
-        }
-    }
-}
-
 pub type ChannelKey = (Platform, String);
 
 #[derive(Debug, Clone, Default, Serialize)]

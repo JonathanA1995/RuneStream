@@ -5,7 +5,7 @@ local api = require("core/api")
 local overhead = require("modules/overhead")
 local bitsEffects = require("modules/bits_effects")
 
-local TICKS_PER_SECOND = 50
+local TICKS_PER_SECOND = require("core/time").TICKS_PER_SECOND
 local POLL_INTERVAL_TICKS = TICKS_PER_SECOND * 1
 local SETTINGS_REFRESH_INTERVAL_TICKS = TICKS_PER_SECOND * 30
 

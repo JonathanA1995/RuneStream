@@ -15,6 +15,7 @@ use crate::models::{
     ChatQuery, ChatResponse, EventSettingsMap, EventsResponse, ItemNameResponse,
     JagexCatalogueDetailResponse, LoadoutSnapshot, Platform, SendChatRequest, TwitchEventKind,
 };
+use crate::persist::StreamerAuth;
 use crate::state::{AppState, ChannelState};
 use crate::twitch::oauth::{self, PairingStatus};
 use crate::{twitch, youtube};
@@ -66,6 +67,15 @@ fn spawn_pollers(state: Arc<AppState>, platform: Platform, channel: String, chan
             tokio::spawn(youtube::run_poller(state, channel, channel_state, cancel));
         }
     }
+}
+
+fn require_plugin_auth(state: &AppState, headers: &HeaderMap) -> Result<StreamerAuth, StatusCode> {
+    let token = bearer_token(headers).ok_or(StatusCode::UNAUTHORIZED)?;
+    let hash = oauth::hash_token(token);
+    state
+        .token_store
+        .get_by_plugin_token_hash(&hash)
+        .ok_or(StatusCode::UNAUTHORIZED)
 }
 
 fn get_or_create(state: &Arc<AppState>, key: (Platform, String)) -> Arc<ChannelState> {
@@ -159,7 +169,7 @@ async fn pair_callback(
     Query(q): Query<CallbackQuery>,
 ) -> Html<String> {
     let code = q.state;
-    let Some(handle) = state.pairings.get(&code) else {
+    let Some(handle) = state.pairings.get(&code).map(|entry| entry.value().clone()) else {
         return Html("<p>This pairing session is invalid or has expired. Go back to the plugin and try connecting again.</p>".to_string());
     };
 
@@ -232,12 +242,9 @@ async fn pair_status(
 }
 
 async fn pair_disconnect(State(state): State<Arc<AppState>>, headers: HeaderMap) -> StatusCode {
-    let Some(token) = bearer_token(&headers) else {
-        return StatusCode::UNAUTHORIZED;
-    };
-    let hash = oauth::hash_token(token);
-    let Some(auth) = state.token_store.get_by_plugin_token_hash(&hash) else {
-        return StatusCode::UNAUTHORIZED;
+    let auth = match require_plugin_auth(&state, &headers) {
+        Ok(auth) => auth,
+        Err(status) => return status,
     };
 
     if let Err(err) = state.token_store.remove(&auth.broadcaster_login) {
@@ -255,12 +262,9 @@ async fn loadout_push(
     headers: HeaderMap,
     Json(mut snapshot): Json<LoadoutSnapshot>,
 ) -> StatusCode {
-    let Some(token) = bearer_token(&headers) else {
-        return StatusCode::UNAUTHORIZED;
-    };
-    let hash = oauth::hash_token(token);
-    let Some(auth) = state.token_store.get_by_plugin_token_hash(&hash) else {
-        return StatusCode::UNAUTHORIZED;
+    let auth = match require_plugin_auth(&state, &headers) {
+        Ok(auth) => auth,
+        Err(status) => return status,
     };
 
     snapshot.updated_at = chrono::Utc::now().timestamp();
@@ -298,13 +302,7 @@ async fn plugin_settings(
     State(state): State<Arc<AppState>>,
     headers: HeaderMap,
 ) -> Result<Json<EventSettingsMap>, StatusCode> {
-    let Some(token) = bearer_token(&headers) else {
-        return Err(StatusCode::UNAUTHORIZED);
-    };
-    let hash = oauth::hash_token(token);
-    let Some(auth) = state.token_store.get_by_plugin_token_hash(&hash) else {
-        return Err(StatusCode::UNAUTHORIZED);
-    };
+    let auth = require_plugin_auth(&state, &headers)?;
 
     Ok(Json(event_settings_with_defaults(&auth.event_settings)))
 }
@@ -475,17 +473,17 @@ async fn ext_bits_redeem(
         }
     };
 
+    let Some((effect_id, _price)) = receipt.product.sku.rsplit_once('_') else {
+        tracing::warn!(sku = %receipt.product.sku, "bits redeem: sku has no underscore to split effect/price");
+        return Err(StatusCode::BAD_REQUEST);
+    };
+
     let cooldowns = bits_cooldowns_json(&state, &claims.channel_id);
 
     if state.used_bits_transactions.insert(receipt.transaction_id.clone(), ()).is_some() {
         tracing::info!(transaction_id = %receipt.transaction_id, "bits redeem: duplicate transaction, skipping");
         return Ok(Json(BitsRedeemResponse { ok: true, cooldowns }));
     }
-
-    let Some((effect_id, _price)) = receipt.product.sku.rsplit_once('_') else {
-        tracing::warn!(sku = %receipt.product.sku, "bits redeem: sku has no underscore to split effect/price");
-        return Err(StatusCode::BAD_REQUEST);
-    };
 
     let settings = state.extension_settings.get(&claims.channel_id);
     let paused = settings
@@ -503,14 +501,29 @@ async fn ext_bits_redeem(
         .as_ref()
         .and_then(|r| r.get("cooldown")?.as_i64())
         .unwrap_or(0);
+    drop(settings);
 
     let cooldown_key = format!("{}:{effect_id}", claims.channel_id);
     let now = chrono::Utc::now().timestamp();
-    let last_used = state.bits_cooldowns.get(&cooldown_key).map(|v| *v).unwrap_or(0);
-    let on_cooldown = now - last_used < cooldown_secs;
 
-    if !paused && enabled && !on_cooldown {
-        state.bits_cooldowns.insert(cooldown_key, now);
+    let mut triggered = false;
+    if !paused && enabled {
+        state
+            .bits_cooldowns
+            .entry(cooldown_key)
+            .and_modify(|last_used| {
+                if now - *last_used >= cooldown_secs {
+                    *last_used = now;
+                    triggered = true;
+                }
+            })
+            .or_insert_with(|| {
+                triggered = true;
+                now
+            });
+    }
+
+    if triggered {
         let buffer = state.get_or_create_event_buffer(&auth.broadcaster_login);
         buffer.lock().await.push(
             TwitchEventKind::BitsEffect,
@@ -588,12 +601,9 @@ async fn send_chat(
     headers: HeaderMap,
     Json(req): Json<SendChatRequest>,
 ) -> StatusCode {
-    let Some(token) = bearer_token(&headers) else {
-        return StatusCode::UNAUTHORIZED;
-    };
-    let hash = oauth::hash_token(token);
-    let Some(auth) = state.token_store.get_by_plugin_token_hash(&hash) else {
-        return StatusCode::UNAUTHORIZED;
+    let auth = match require_plugin_auth(&state, &headers) {
+        Ok(auth) => auth,
+        Err(status) => return status,
     };
 
     let fresh_auth = match oauth::ensure_fresh_token(&state, &auth.broadcaster_login).await {
@@ -646,7 +656,9 @@ async fn item_name(
     }
 
     let name = fetch_item_name(&state, q.id).await;
-    state.item_names.insert(q.id, name.clone());
+    if name.is_some() {
+        state.item_names.insert(q.id, name.clone());
+    }
     Json(ItemNameResponse { name })
 }
 

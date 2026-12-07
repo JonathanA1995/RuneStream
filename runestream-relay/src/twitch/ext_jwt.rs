@@ -28,20 +28,12 @@ pub struct BitsReceiptClaims {
 pub struct BitsReceiptData {
     #[serde(rename = "transactionId")]
     pub transaction_id: String,
-    #[allow(dead_code)]
-    pub time: String,
-    #[serde(rename = "userId")]
-    #[allow(dead_code)]
-    pub user_id: String,
     pub product: BitsReceiptProduct,
 }
 
 #[derive(Debug, Deserialize)]
 pub struct BitsReceiptProduct {
     pub sku: String,
-    #[serde(rename = "displayName")]
-    #[allow(dead_code)]
-    pub display_name: String,
     pub cost: BitsReceiptCost,
 }
 

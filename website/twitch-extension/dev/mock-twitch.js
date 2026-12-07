@@ -70,7 +70,7 @@
                 setTimeout(function () {
                     if (window.confirm("[Dev] Spend Bits on " + sku + "?")) {
                         listeners.complete.forEach(function (cb) {
-                            cb({ initiator: "current_user", product: { sku: sku }, transactionReceipt: "dev-receipt" });
+                            cb({ initiator: "current_user", displayName: "DevUser", product: { sku: sku }, transactionReceipt: "dev-receipt" });
                         });
                     } else {
                         listeners.cancelled.forEach(function (cb) { cb(); });

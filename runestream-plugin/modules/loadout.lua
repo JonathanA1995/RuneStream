@@ -2,8 +2,9 @@ local M = {}
 
 local settings = require("core/settings")
 local api = require("core/api")
+local json = require("zyklib/json")
 
-local TICKS_PER_SECOND = 50
+local TICKS_PER_SECOND = require("core/time").TICKS_PER_SECOND
 local FLUSH_TICKS = 5
 local RECHECK_TICKS = TICKS_PER_SECOND * 2
 local FORCE_PUSH_INTERVAL_TICKS = TICKS_PER_SECOND * 120
@@ -228,16 +229,16 @@ function M.tick()
         return
     end
 
-    local okEncode, json = pcall(function()
-        return require("zyklib/json").encode(snapshot)
+    local okEncode, encoded = pcall(function()
+        return json.encode(snapshot)
     end)
-    local unchanged = okEncode and json == lastSnapshotJson
+    local unchanged = okEncode and encoded == lastSnapshotJson
     local dueForHeartbeat = (tickCounter - lastPushTick) >= FORCE_PUSH_INTERVAL_TICKS
     if unchanged and not dueForHeartbeat then
         return
     end
     if okEncode then
-        lastSnapshotJson = json
+        lastSnapshotJson = encoded
     end
     lastPushTick = tickCounter
 

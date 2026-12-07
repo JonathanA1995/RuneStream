@@ -1,4 +1,4 @@
-window.RUNESTREAM_SKILLS = [
+window.RUNESTREAM_SKILLS = window.RUNESTREAM_SKILLS || [
     "Attack", "Defence", "Strength", "Constitution", "Ranged", "Prayer",
     "Magic", "Cooking", "Woodcutting", "Fletching", "Fishing", "Firemaking",
     "Crafting", "Smithing", "Mining", "Herblore", "Agility", "Thieving",

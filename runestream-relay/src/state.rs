@@ -194,10 +194,13 @@ impl AppState {
         let token_store_path = std::env::var("TOKEN_STORE_PATH")
             .unwrap_or_else(|_| "./data/streamers.json".to_string());
         let token_store = Arc::new(TokenStore::load(token_store_path.into())?);
+        let http = reqwest::Client::builder()
+            .timeout(Duration::from_secs(15))
+            .build()?;
 
         Ok(Arc::new(Self {
             channels: DashMap::new(),
-            http: reqwest::Client::new(),
+            http,
             twitch_client_id: std::env::var("TWITCH_CLIENT_ID").unwrap_or_default(),
             twitch_client_secret: std::env::var("TWITCH_CLIENT_SECRET").unwrap_or_default(),
             youtube_api_key: std::env::var("YOUTUBE_API_KEY").unwrap_or_default(),

@@ -4,7 +4,6 @@ local CHANNELS_KEY_PREFIX = "runestream.channels."
 local TOAST_ENABLED_KEY = "runestream.toastEnabled"
 local TOAST_SOUND_KEY = "runestream.toastSound"
 local TOAST_SOUND_ID_KEY = "runestream.toastSoundId"
-local BORDERLESS_CHAT_KEY = "runestream.borderlessChat"
 local DEFAULTS_SEEDED_KEY = "runestream.defaultsSeeded"
 local TWITCH_PLUGIN_TOKEN_KEY = "runestream.twitchPluginToken"
 local TWITCH_CONNECTED_LOGIN_KEY = "runestream.twitchConnectedLogin"
@@ -121,14 +120,6 @@ end
 
 function M.setToastSoundID(value)
     PersistentDB:SetString(TOAST_SOUND_ID_KEY, value)
-end
-
-function M.borderlessChat()
-    return PersistentDB:GetBool(BORDERLESS_CHAT_KEY) == true
-end
-
-function M.setBorderlessChat(value)
-    PersistentDB:SetBool(BORDERLESS_CHAT_KEY, value)
 end
 
 local function readString(key)

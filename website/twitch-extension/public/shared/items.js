@@ -1,1 +1,1 @@
-window.RUNESTREAM_ITEMS = {};
+window.RUNESTREAM_ITEMS = window.RUNESTREAM_ITEMS || {};

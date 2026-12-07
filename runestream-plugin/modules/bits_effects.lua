@@ -1,5 +1,7 @@
 local M = {}
 
+local componentText = require("core/ui_text").componentText
+
 local DEATH_SOUND_ID = 11686
 
 local BLACKOUT_DURATION_TICKS = 250
@@ -76,16 +78,6 @@ local fakeHpOriginal = {}
 
 local function gameArea()
     return ui.Interfaces:GetComponent(id.Component.TOPLEVEL_V2__GAME_AREA)
-end
-
-local function componentText(component)
-    if type(component.text) == "string" then
-        return component.text
-    end
-    if type(component.content) == "string" then
-        return component.content
-    end
-    return nil
 end
 
 local function playDeathSound()
