@@ -1,0 +1,18 @@
+SUMMARY (127 characters)
+Show viewers your RS3 inventory, gear, skills and quests live on stream, and let them use Bits to trigger effects in your game.
+
+VIEWER SUMMARY (128 characters)
+Click the stones on the left to see this streamer's RS3 inventory, gear, skills and quests, or use Bits to mess with their game.
+
+DESCRIPTION (793 characters)
+RuneStream puts your RuneScape 3 character on your stream. Viewers click the stones on the left of the video to see your inventory, gear, skills and quests, updated live as you play, so chat stops asking what you're wearing.
+
+Panels:
+- Inventory: all 28 slots with stack counts, plus your money pouch
+- Gear: worn equipment in the in-game layout, with total weight
+- Skills: every level, plus total level, combat level and quest points
+- Quests: completed, in progress and not started
+
+Bit events let viewers spend Bits on effects in your game, like a death sound, a blackout or a fake low-HP scare. You pick which effects are on, their price and their cooldown, and can pause them all at once.
+
+Needs the free RuneStream plugin for RS3. RuneStream is a fan project, not affiliated with Jagex.
