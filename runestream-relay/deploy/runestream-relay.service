@@ -1,0 +1,14 @@
+[Unit]
+Description=RuneStream relay
+After=network.target
+
+[Service]
+Type=simple
+User=runestream
+WorkingDirectory=/opt/runestream/runestream-relay
+ExecStart=/opt/runestream/runestream-relay/target/release/runestream-relay
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
