@@ -75,7 +75,7 @@ export default function Request() {
     return (
         <main className="container main">
             <h1 className="page-title">Request emotes and badges</h1>
-            <p className="lead">Get a channel's emotes and badges into the chat panel - yours or any other, anyone can request one. Requests are added once a week. Prefer GitHub? <a href="https://github.com/JonathanA1995/RuneStream/pulls">Open a pull request</a>.</p>
+            <p className="lead">Get a channel's emotes and badges into the chat panel - yours or any other, anyone can request one.</p>
             <div className="request-layout">
                 <aside className="added card" aria-labelledby="added-title">
                     <div className="added-head">
